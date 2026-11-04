@@ -476,7 +476,14 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
       - [ ] *Clean start* for the end-to-end walk-through: users (one per role), reference lists, regulatory defaults
         only — no funds, employers or members — so testers set everything up themselves (e.g. `seed_uat --clean-start`,
         `uat-local.ps1 reset -CleanStart`).
-- [ ] UAT scripts (`docs/uat/`), in the order things happen in real life (user's order, 2026-11-03):
+- [ ] UAT scripts (`docs/uat/`), in the order things happen in real life (user's order, 2026-11-03): — **written 2026-11-04**:
+      `docs/uat/Pensionz-UAT-Guide.docx` (user stories, steps, "Pass if" criteria, result boxes, defect rules, acceptance
+      criteria, sign-off) and `docs/uat/Pensionz-UAT-Tracker.xlsx` (same 70 test IDs; results, retests, defects, Dashboard with
+      scores per scenario/priority and automatic acceptance checks, Bonus check calculator, sign-off), both built from
+      `docs/uat/pack/cases.py` by `docs/uat/pack/build.py`; dummy upload files in `docs/uat/sample-files/`. Tracker formulas
+      checked in Excel (496, no errors; scoring tested with sample results). Left: a dry run of the steps on the UAT
+      environment (button names and known answers), user review of the pack. Note: the bonus test needs the full sample loaded
+      ≥ 1 day earlier — allocations post on the day they're approved, so a bonus period ending before that credits nothing.
       1. Administrator: users and roles, fund access; regulatory figures.
       2. Setup: fund (bank account, trustees, processing month), investment options, fees — maker-checker.
       3. Pension administrator onboards the principal officer: portal login for the fund → invitation email → officer
