@@ -636,3 +636,11 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
   1440 + 390, PDFs viewed. Fixed while verifying: statement PDF columns (amounts/references wrapped), "Phase 8" wording on the
   comprehensive screen. Also fixed: personal-pension holders (`individual` role) got 403 in the member portal. Open: inviting an existing `individual` login. **Next:** UAT prep
   (clean-start seed, UAT data refresh with member portal logins and a declared bonus, Word UAT scripts).
+- 2026-11-07 — **UAT pack written, session closed** (`4a9fb92`, not pushed): Word guide + Excel tracker + sample files, see
+  the UAT scripts item above. Nothing is running (Docker, API, worker and web app are all stopped). **Resume here (new UAT
+  session):** (1) start Docker Desktop; (2) extend `seed_uat` with member portal logins and a declared bonus, and add the
+  clean-start option, or agree with the user to skip them for this round (the guide works on the full sample as it stands);
+  (3) update `UAT.md`, which still calls the member portal a placeholder and says Phases 6-7 follow; (4) `uat-local.ps1 reset`
+  **at least one day before the bonus scenario** (S09 needs [L] earlier than the test day); (5) dry-run the guide's steps on UAT
+  and correct `docs/uat/pack/cases.py`, then `python docs/uat/pack/build.py`; (6) run the sessions with the user, log defects in
+  the tracker, fix and retest; (7) written sign-off before Phase 8.
