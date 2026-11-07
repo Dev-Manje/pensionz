@@ -478,7 +478,7 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
         `uat-local.ps1 reset -CleanStart`).
 - [ ] UAT scripts (`docs/uat/`), in the order things happen in real life (user's order, 2026-11-03): — **written 2026-11-04**:
       `docs/uat/Pensionz-UAT-Guide.docx` (user stories, steps, "Pass if" criteria, result boxes, defect rules, acceptance
-      criteria, sign-off) and `docs/uat/Pensionz-UAT-Tracker.xlsx` (same 70 test IDs; results, retests, defects, Dashboard with
+      criteria, sign-off) and `docs/uat/Pensionz-UAT-Tracker.xlsx` (same test IDs, 73 since 2026-11-07; results, retests, defects, Dashboard with
       scores per scenario/priority and automatic acceptance checks, Bonus check calculator, sign-off), both built from
       `docs/uat/pack/cases.py` by `docs/uat/pack/build.py`; dummy upload files in `docs/uat/sample-files/`. Tracker formulas
       checked in Excel (496, no errors; scoring tested with sample results). Left: a dry run of the steps on the UAT
@@ -508,12 +508,12 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
 - [x] UAT defect log (`docs/uat/defects.md`): ID, scenario, steps, expected vs actual, severity, status. — started
       2026-11-03 (UAT-001 fixed: sign-in returned a principal officer to a leftover staff page).
 - [x] **Decision 2026-11-07 (user, during S01-01):** adding a user, administrators included (confirmed by the user after the risk was raised), needs no maker-checker: it takes effect at once, is audited
-      and emails the invitation. Changes to an existing user's roles, status or funds stay maker-checker. Guide S01-01 updated;
-      the tracker's S01-01 row still needs rebuilding.
+      and emails the invitation. Changes to an existing user's roles, status or funds stay maker-checker. Guide and tracker S01-01 updated;
+      both rebuilt 2026-11-07.
       The user relies on audit and a strong password policy as the controls for this. Built 2026-11-07 at their request: Audit
       screen for admins and auditors, IP on every audit event, 12-character password policy, alert to all administrators when
       one is added. Existing passwords aren't forced to change. Not built: staff sign-in codes (FR-SEC-004), database-level
-      protection of `audit_event`. Guide S11-09 to S11-11 added; the tracker needs rebuilding for them and S01-01.
+      protection of `audit_event`. Tests S11-09 to S11-11 added to the guide and tracker.
 - [ ] UAT session(s) run with the user; every scenario marked pass / fail / not tested.
 - [ ] Fix UAT defects (each fix verified with `pz-verify` and re-tested in its scenario).
 - [ ] **UAT sign-off from the user** — only then start Phase 8.
