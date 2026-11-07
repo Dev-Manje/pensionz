@@ -84,6 +84,19 @@ def test_arrears_statement_totals(client, db, world, officer):
     assert b"MWK 90,000.00" in pdf and b"Not due yet: Oct" in pdf
 
 
+def test_arrears_age_table_appears_once(client, db, world, officer):
+    """UAT-002: once however many months are still to come, and also when none are."""
+    fund, scheme, (a, b) = world
+    pdf = client.get(f"{PO}/schemes/{scheme.id}/statements/arrears", headers=auth_headers(officer)).content
+    assert pdf.count(b"Not due yet") == 2  # October and November
+    assert pdf.count(b"Age of the overdue amount") == 1
+    for month in (date(2026, 10, 1), date(2026, 11, 1)):
+        paid(db, fund, scheme, month, [(a, D("10000"), D("20000")), (b, D("5000"), D("10000"))])
+    pdf = client.get(f"{PO}/schemes/{scheme.id}/statements/arrears", headers=auth_headers(officer)).content
+    assert b"Not due yet" not in pdf
+    assert pdf.count(b"Age of the overdue amount") == 1
+
+
 def test_statements_access(client, db, world, officer, staff):
     scheme = world[1]
     stranger = make_user(db, UserRole.principal_officer)

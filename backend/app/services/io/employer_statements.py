@@ -2,8 +2,9 @@
 fund letterhead of the receipt documents:
 
 - **Statement of contributions** for a period: month by month what the schedules
-  said, what was credited to members and the money received; then each member's
-  credited totals (employee / employer / AVC / severance).
+  said, what was credited to members (after fees they bear, as posted to their
+  accounts) and the money received; then each member's credited totals
+  (employee / employer / AVC / severance).
 - **Contribution invoice** for a month: each member's expected contributions (salary on
   record × category rates), employer-paid fees on that total (fee rules in force at
   month end), the due date and where to pay. A statement of the amount due, not a tax
@@ -31,6 +32,7 @@ from app.models.contribution import (
 )
 from app.models.fee import FeeBasis, FeePayer
 from app.models.fund import BankAccountPurpose, Fund, FundBankAccount
+from app.models.ledger import MemberTransaction
 from app.models.member import Member
 from app.models.reference import Bank
 from app.models.scheme import Scheme
@@ -96,7 +98,20 @@ class MonthLine:
     credited: Decimal = ZERO
     # Money applied to the month's credited schedules (contributions + fees the employer pays).
     paid: Decimal = ZERO
+    # Fees taken out of members' contributions: on schedules − credited.
+    member_fees: Decimal = ZERO
     waiting: Decimal = ZERO
+
+
+def _credited(db: Session, schedule: ContributionSchedule, allocation: ContributionAllocation | None) -> list[tuple]:
+    """(member, component key, amount) credited for an allocated schedule: what was posted to
+    members' accounts, so after any fees they bear. Without a posted allocation there is no
+    posting to read, and the schedule's lines are all we have."""
+    if allocation is not None and allocation.journal_entry_id is not None:
+        return [(t.member_id, t.component.value, t.amount) for t in db.execute(
+            select(MemberTransaction).where(MemberTransaction.journal_entry_id == allocation.journal_entry_id)).scalars()]
+    lines = db.execute(select(ContributionScheduleLine).where(ContributionScheduleLine.schedule_id == schedule.id)).scalars().all()
+    return [(line.member_id, key, getattr(line, key)) for line in lines for key in schedules.AMOUNTS]
 
 
 def contribution_statement(db: Session, scheme: Scheme, first: date, last: date, printed: date) -> bytes:
@@ -113,13 +128,13 @@ def contribution_statement(db: Session, scheme: Scheme, first: date, last: date,
         m.references.append(s.reference)
         m.on_schedules += s.total
         if s.status == ScheduleStatus.allocated:
-            m.credited += s.total
             allocation = db.execute(select(ContributionAllocation).where(
                 ContributionAllocation.schedule_id == s.id, ContributionAllocation.status == AllocationStatus.posted)).scalar_one_or_none()
             m.paid += allocation.amount if allocation else s.total
-            for line in db.execute(select(ContributionScheduleLine).where(ContributionScheduleLine.schedule_id == s.id)).scalars():
-                for key in schedules.AMOUNTS:
-                    per_member[line.member_id][key] += getattr(line, key)
+            m.member_fees += allocation.member_fees if allocation else ZERO
+            for member_id, key, amount in _credited(db, s, allocation):
+                m.credited += amount
+                per_member[member_id][key] += amount
         else:
             m.waiting += s.total
 
@@ -135,6 +150,9 @@ def contribution_statement(db: Session, scheme: Scheme, first: date, last: date,
             ["Total", "", _amt(sum((m.on_schedules for m in rows), ZERO)), _amt(sum((m.credited for m in rows), ZERO)),
              _amt(sum((m.paid for m in rows), ZERO))],
         ))
+        member_fees = sum((m.member_fees for m in rows), ZERO)
+        if member_fees:
+            story.append(Paragraph(f"Credited to members is after {_money(member_fees)} of fees taken from their contributions.", SMALL))
         waiting = sum((m.waiting for m in rows), ZERO)
         if waiting:
             story.append(Paragraph(f"{_money(waiting)} is on schedules sent but not yet credited to members.", SMALL))
@@ -246,12 +264,12 @@ def arrears_statement(db: Session, scheme: Scheme, as_at: date) -> bytes:
         ))
     for m in upcoming:
         story.append(Paragraph(f"Not due yet: {periods.label(m.month)} — {_money(m.arrears)} still to pay by {m.due_date:%d %B %Y}.", SMALL))
-        buckets: dict[str, Decimal] = defaultdict(lambda: ZERO)
-        for m in overdue:
-            buckets[m.bucket] += m.arrears
-        if buckets:
-            story += [Paragraph("Age of the overdue amount", SECTION),
-                      _grid(["Overdue for", "Amount"], [[k, _amt(v)] for k, v in buckets.items()], [0.6, 0.4], {1})]
+    buckets: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for m in overdue:
+        buckets[m.bucket] += m.arrears
+    if buckets:
+        story += [Paragraph("Age of the overdue amount", SECTION),
+                  _grid(["Overdue for", "Amount"], [[k, _amt(v)] for k, v in buckets.items()], [0.6, 0.4], {1})]
     story += [Spacer(1, 8), Paragraph(
         "Expected = members' salaries on record × the category rates; paid = schedules credited to members. A month is due by the "
         "employer's contribution day of the following month. Interest is calculated at the rate in force on the due date and is "

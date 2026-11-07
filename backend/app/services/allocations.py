@@ -288,7 +288,7 @@ def _apply(db: Session, request: ApprovalRequest, checker: User) -> None:
     scheme = db.get(Scheme, schedule.scheme_id)
     for officer in scheme.officers:
         notifications._notify(db, officer.user, "contributions.allocated", f"{month_label} contributions allocated",
-                               f"Schedule {schedule.reference} ({_fmt(schedule.total)}) has been credited to {schedule.line_count} members.",
+                               f"Schedule {schedule.reference}: {_fmt(allocation.net_to_members)} has been credited to {schedule.line_count} members.",
                                link=f"/po/schedules/{schedule.id}", entity_type="contribution_schedule", entity_id=schedule.id)
 
 

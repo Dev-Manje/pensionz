@@ -543,8 +543,9 @@ used_at).
 `services/io/employer_statements.py` (reportlab, the receipt documents' letterhead and styles), served to principal
 officers by `GET /po/schemes/{id}/statements/...` (audited `statement_downloaded`):
 - `contributions?from_month&to_month` (≤ 24 months, no future months): sent (ready/allocated) schedules per month, the
-  amount credited, the amount paid = posted allocation amount (schedule + employer-paid fees); per-member credited totals
-  from allocated schedules.
+  amount credited, the amount paid = posted allocation amount (schedule + employer-paid fees); per-member credited totals.
+  Credited = the member transactions of the posted allocation, so after member-paid fees (UAT-003, 2026-11-07), with a
+  note of the fees taken. A schedule marked allocated without a posted allocation falls back to its lines.
 - `invoice?month`: `schedules.expected_members` × `expected_for` (salary on record × category rates; members without a
   salary are listed as left out), employer-paid `pct_contributions` fee rules in force at month end, due date
   (`arrears.due_date`), first active collections/general bank account, reference `<employer code>-<YYYYMM>`. A statement

@@ -16,7 +16,7 @@ spec = importlib.util.spec_from_file_location("uat_build", pathlib.Path(__file__
 B = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(B)
 
-VERSION = "1.0"
+VERSION = "1.1"
 OFFICER = "tamanda.banda@uat.pensionz.dev"
 
 LOGINS = [
@@ -33,15 +33,10 @@ LOGINS = [
     (OFFICER, "The new officer you create in test 1.1; you choose the password in test 1.2"),
 ]
 
-KNOWN_DEFECTS = [
-    ("UAT-003", "High", "Statement of contributions (tests 1.13, 2.2)",
-     "\"Credited to members\" and \"Credited per member\" show the amounts before fees. Where members pay the fee, they overstate what was "
-     "credited: Kapiri shows 180,000.00 instead of 177,300.00, and Chifundo Phiri 75,000.00 instead of 73,875.00."),
-    ("UAT-002", "Medium", "Arrears statement (test 2.5)",
-     "\"Age of the overdue amount\" repeats after each \"Not due yet\" line. Nkhata Bay shows it twice. An employer with overdue months and "
-     "none still to come wouldn't show it at all."),
-    ("UAT-004", "Low", "Client statement (test 1.14)",
-     "The Reference column breaks 7-character employer codes across two lines: KAPIR01-20261 / 0."),
+FIXED_DEFECTS = [
+    ("UAT-003", "1.13, 2.5", "Statement of contributions now shows what members were actually credited, after fees they pay. Before, it showed the amounts before fees."),
+    ("UAT-002", "2.5", "\"Age of the overdue amount\" now appears once on the arrears statement. Before, it repeated after each \"Not due yet\" line."),
+    ("UAT-004", "1.14", "References such as KAPIR01-202610 now stay on one line on the client statement and transaction trail."),
 ]
 
 MEMBERS = [
@@ -152,14 +147,14 @@ SCENARIO_1 = [
                 "Download statement from October 2026 to October 2026.",
                 "Download arrears statement."],
          expect=["Invoice: MWK 180,000.00 due by 14 November 2026, payment reference KAPIR01-202610, with each member's salary and contributions.",
-                 "Statement of contributions: credited to members 177,300.00; per member as in the known answers table. Fails today: see UAT-003.",
+                 "Statement of contributions: credited to members 177,300.00; per member as in the known answers table. A note under the table says this is after MWK 2,700.00 of fees.",
                  "Arrears: MWK 0.00 overdue, and November 2026 not due yet (180,000.00 by 14 December 2026)."]),
     dict(id="1.14", title="Staff print the member statements", login="members@",
          steps=["Enquiries → fund UMB01 → Chifundo Phiri. Check Main information. Choose Benefit statement.",
                 "Open the Statement tab and choose Print (PDF).",
                 "Enquiries → Bulk statements: fund UMB01, employer Kapiri Grain Millers, as at today. Print statements (PDF)."],
          expect=["Benefit statement: employee account 24,625.00, employer account 49,250.00, total MWK 73,875.00, contributions up to October 2026. Bonus lines are 0.00.",
-                 "Client statement: two credits, each showing the amount less fees (MWK 25,000.00 less fees MWK 375.00), current balance 73,875.00. See UAT-004 for the Reference column.",
+                 "Client statement: two credits, each showing the amount less fees (MWK 25,000.00 less fees MWK 375.00), current balance 73,875.00. The reference KAPIR01-202610 is on one line.",
                  "Bulk statements: 3 pages, one per member, with totals from the known answers table."]),
     dict(id="1.15", title="Others can't see this employer", login="po2@",
          steps=["As the officer, copy the address of the Kapiri Statements page. Sign in as po2@ and paste it."],
@@ -173,7 +168,7 @@ SCENARIO_2 = [
     dict(id="2.2", title="Chikwawa Tea: employer statements", login="po@",
          steps=["Chikwawa Tea Estates → Statements. Download statement from January 2026 to October 2026.",
                 "Download invoice for October 2026. Download arrears statement."],
-         expect=["Statement: January to June 668,250.00 a month and July to October 611,250.00 a month. Totals: on schedules and credited 6,454,500.00, paid including fees 6,535,181.30. This employer pays the fee, so UAT-003 doesn't change these figures.",
+         expect=["Statement: January to June 668,250.00 a month and July to October 611,250.00 a month. Totals: on schedules and credited 6,454,500.00, paid including fees 6,535,181.30. This employer pays the fee on top, so nothing is taken from what members are credited.",
                  "Thoko Mwale in Credited per member: employee 675,000.00, employer 1,350,000.00, total 2,025,000.00.",
                  "Invoice: contributions 611,250.00 plus negotiated administration fee 7,640.63 (1.25%); total due MWK 618,890.63.",
                  "Arrears: MWK 0.00 overdue."]),
@@ -183,11 +178,14 @@ SCENARIO_2 = [
     dict(id="2.4", title="Lakeshore Sugar: invoice for a month not yet sent", login="po@",
          steps=["Switch to Lakeshore Sugar → Statements. Download invoice for October 2026."],
          expect=["Total due MWK 193,800.00 by 14 November 2026, into the LSS01 collections account. Three members: Grace Kumwenda 81,600.00, Chikondi Zulu 62,050.00, Mphatso Kamanga 50,150.00. Patrick Mbewe (inactive) isn't listed."]),
-    dict(id="2.5", title="Nkhata Bay: arrears statement", login="po2@",
-         steps=["Sign in as po2@. Nkhata Bay Logistics → Statements → Download arrears statement."],
+    dict(id="2.5", title="Nkhata Bay: arrears statement and statement of contributions", login="po2@",
+         steps=["Sign in as po2@. Nkhata Bay Logistics → Statements → Download arrears statement.",
+                "Download statement from January 2026 to October 2026."],
          expect=["MWK 260,250.00 overdue, 1 month: September 2026, due 10 October 2026, 28 days overdue on 7 November. It shows \"No interest rate set\".",
                  "October 2026 shows as not due yet (260,250.00 by 10 November 2026).",
-                 "The 190,000.00 part-payment notice doesn't reduce the arrears, because it hasn't been confirmed. The age table should appear once. Fails today: see UAT-002."]),
+                 "The 190,000.00 part-payment notice doesn't reduce the arrears, because it hasn't been confirmed. \"Age of the overdue amount\" appears once.",
+                 "Statement of contributions (members pay the fee here): 8 months, January to August 2026. Totals: on schedules 2,082,000.00, credited 2,050,770.00, paid 2,082,000.00, and a note that credited is after MWK 31,230.00 of fees.",
+                 "Mercy Chirwa in Credited per member: employee 240,340.00, employer 480,680.00, total 721,020.00."]),
     dict(id="2.6", title="Member enquiry: an active member", login="members@",
          steps=["Enquiries → fund UMB01 → Thoko Mwale (UMB01000001). Open every tab.",
                 "Choose Benefit statement. On Statement, Transaction trail, Contributions and Voluntary contributions, choose Print (PDF)."],
@@ -274,9 +272,9 @@ def build(path):
     D.p("All sample contributions were posted on the day the data was loaded, so the client statement and transaction trail date every line 07/11/2026, "
         "whichever month it is for, and open with a balance of 0.00. This comes from how the sample was loaded. It isn't a defect.")
 
-    D.h("Known defects", 1)
-    D.p("Found while preparing this guide. The \"Pass if\" points state the correct behaviour, so these tests fail until the defects are fixed. No need to log them again.", keep=True)
-    D.table(["ID", "Severity", "Where", "What is wrong"], KNOWN_DEFECTS, [1.6, 1.6, 3.8, 10.0], font_size=8.5)
+    D.h("Fixed before this version", 1)
+    D.p("Found while preparing this guide and fixed on 7 November 2026. The tests below also serve as their re-test.", keep=True)
+    D.table(["ID", "Tests", "What changed"], FIXED_DEFECTS, [1.6, 2.0, 13.4], font_size=8.5)
 
     D.page_break()
     D.h("Scenario 1: new principal officer to printed statements", 1)

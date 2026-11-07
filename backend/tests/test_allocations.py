@@ -7,6 +7,8 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
+from reportlab import rl_config
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from app.models.approval import ApprovalRequest
 from app.models.category import BenefitCategory, BenefitCategoryTerms, BenefitDesign
@@ -17,10 +19,15 @@ from app.models.identity import UserRole
 from app.models.ledger import Component
 from app.models.member import Member, MemberSalary, MemberStatus
 from app.models.mixins import utcnow
+from app.models.notification import UserNotification
 from app.models.period import FundPeriod, PeriodStatus
 from app.models.reference import Bank
 from app.models.scheme import Scheme
 from app.services import allocations, approvals, ledger, receipts, schedules
+from app.services.io import employer_statements, member_documents
+from app.services.io.employer_statements import CELL
+from app.services.io.member_documents import REFERENCE_WIDTH
+from app.services.io.receipt_document import WIDTH
 from sqlalchemy import select
 from tests.factories import auth_headers, make_fund, make_user
 
@@ -211,6 +218,39 @@ def _posted(client, db, officer, checker, world, amount="45900"):
     assert client.post(f"/api/v1/approvals/{req['id']}/approve", headers=auth_headers(checker), json={}).status_code == 200
     db.refresh(s)
     return s, receipt
+
+
+def test_statement_of_contributions_shows_what_members_were_credited(client, db, officer, checker, world, monkeypatch):
+    """UAT-003: on a member-paid fee, "credited" is after the fee and matches the ledger."""
+    monkeypatch.setattr(rl_config, "pageCompression", 0)
+    fund, scheme, people, account = world
+    s, _ = _posted(client, db, officer, checker, world)
+    pdf = employer_statements.contribution_statement(db, scheme, MONTH, MONTH, TODAY)
+    assert b"45,000.00" in pdf  # on the schedule
+    assert b"44,550.00" in pdf and ledger.gl_balance(db, fund.id, "2000") == D("44550.00")  # credited, after the 1% member fee
+    assert b"45,900.00" in pdf  # paid: schedule + 2% employer fee
+    assert b"19,800.00" in pdf and b"9,900.00" in pdf and b"29,700.00" in pdf  # first member after fees
+    assert ledger.member_balance(db, people[0].id) == D("29700.00")
+    for gross in (b"20,000.00", b"30,000.00"):  # first member before fees
+        assert gross not in pdf
+    assert b"MWK 450.00" in pdf  # says why credited is less than the schedule
+    officers = db.execute(select(UserNotification).where(UserNotification.event == "contributions.allocated")).scalars().all()
+    assert all("44,550.00" in n.body and "45,000.00" not in n.body for n in officers)
+
+
+def test_long_references_stay_on_one_line(client, db, officer, checker, world, monkeypatch):
+    """UAT-004: the reference column fits a 7-character employer code, supplementary schedules too."""
+    monkeypatch.setattr(rl_config, "pageCompression", 0)
+    fund, scheme, people, account = world
+    scheme.code = "KAPIR01"
+    db.flush()
+    s, _ = _posted(client, db, officer, checker, world)
+    reference = s.reference.encode()
+    assert reference == f"KAPIR01-{MONTH:%Y%m}".encode()
+    span = (MONTH, TODAY)
+    assert reference in member_documents.client_statement_pdf(db, people[0], *span, TODAY)
+    assert reference in member_documents.transaction_trail_pdf(db, people[0], *span, TODAY)
+    assert stringWidth("KAPIR01-202610-S1", CELL.fontName, CELL.fontSize) <= WIDTH * REFERENCE_WIDTH - 6  # cell padding
 
 
 def test_reversal_restores_books_and_frees_money(client, db, officer, checker, world):

@@ -19,6 +19,8 @@ from app.services.io.receipt_document import BODY, FUND_NAME, LABEL, SMALL, TITL
 
 COMPONENT_NAMES = {"employee": "Employee", "employer": "Employer", "voluntary": "Voluntary (AVC)", "severance": "Severance",
                    "transfer_in": "Transfer in"}
+# Share of the page for a schedule reference (KAPIR01-202610-S1) on one line.
+REFERENCE_WIDTH = 0.205
 
 
 def _head(db: Session, member: Member, title: str, subtitle: str) -> list:
@@ -99,7 +101,7 @@ def client_statement_pdf(db: Session, member: Member, start: date, end: date, pr
     rows += [[f"{l.transaction_date:%d/%m/%Y}", l.description, l.reference or "", l.transaction, _amt(l.debit) if l.debit else "",
               _amt(l.credit) if l.credit else "", _amt(l.balance)] for l in s.lines]
     story.append(_grid(["Date", "Description", "Reference", "Transaction", "Debit", "Credit", "Balance"], rows,
-                       [0.12, 0.23, 0.14, 0.13, 0.126, 0.126, 0.128], {4, 5, 6}, ["", "Current balance", "", "", "", "", _amt(s.closing)]))
+                       [0.115, 0.20, REFERENCE_WIDTH, 0.12, 0.12, 0.12, 0.12], {4, 5, 6}, ["", "Current balance", "", "", "", "", _amt(s.closing)]))
     story += [Paragraph("Aged analysis — contributions still owed by the employer", SECTION),
               _grid([label for label, _ in s.ageing], [[_amt(v) for _, v in s.ageing]], [1 / len(s.ageing)] * len(s.ageing), set(range(len(s.ageing))))]
     story += [Spacer(1, 10), Paragraph("Please do not hesitate to contact us if you have any queries.", BODY)]
@@ -115,7 +117,7 @@ def transaction_trail_pdf(db: Session, member: Member, start: date, end: date, p
              _amt(l.debit) if l.debit else "", _amt(l.credit) if l.credit else ""] for l in t.lines]
     debit, credit = sum((v[0] for v in t.totals.values()), Decimal("0")), sum((v[1] for v in t.totals.values()), Decimal("0"))
     story.append(_grid(["Date", "Type", "Reference", "Description", "Account", "Debit", "Credit"], rows,
-                       [0.12, 0.15, 0.14, 0.20, 0.11, 0.14, 0.14], {5, 6}, ["", "", "", "Total", "", _amt(debit), _amt(credit)]))
+                       [0.115, 0.13, REFERENCE_WIDTH, 0.17, 0.10, 0.14, 0.14], {5, 6}, ["", "", "", "Total", "", _amt(debit), _amt(credit)]))
     story += [Paragraph("Totals per account", SECTION),
               _grid(["Account", "Debit", "Credit", "Net"], [[COMPONENT_NAMES[c.value], _amt(d), _amt(cr), _amt(cr - d)] for c, (d, cr) in t.totals.items()],
                     [0.4, 0.2, 0.2, 0.2], {1, 2, 3})]
