@@ -651,3 +651,9 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
   **at least one day before the bonus scenario** (S09 needs [L] earlier than the test day); (5) dry-run the guide's steps on UAT
   and correct `docs/uat/pack/cases.py`, then `python docs/uat/pack/build.py`; (6) run the sessions with the user, log defects in
   the tracker, fix and retest; (7) written sign-off before Phase 8.
+- 2026-11-07 — **UAT started.** Reset done (full sample, no seed additions, by agreement); UAT runs on localhost for the user alone. Changed at the user's
+  request: adding a user needs no maker-checker; Audit screen, IP on audit events, 12-character passwords and a new-administrator alert added. **Second guide**
+  `docs/uat/Pensionz-UAT-Main-Journey.docx` (`docs/uat/pack/build_journey.py`), the way the user wants to test: scenario 1 new officer to printed statements,
+  scenario 2 reports on existing data. Its figures come from an API dry run on a throwaway copy of UAT; the screens weren't clicked through. Open defects:
+  UAT-002, UAT-003, UAT-004. Main guide not dry-run (S07-01 says Continue where the button is Start). **Resume here:** the user's decision on fixing the
+  defects and on whether this guide replaces the 73-test guide for sign-off; then run the sessions.
