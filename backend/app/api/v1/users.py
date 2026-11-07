@@ -49,12 +49,12 @@ def get_user(user_id: uuid.UUID, db: Session = Depends(get_db), _: User = Depend
     return _out(db, _get(db, user_id))
 
 
-@router.post("", response_model=ApprovalOut, status_code=status.HTTP_202_ACCEPTED)
-def create_user(payload: UserCreate, db: Session = Depends(get_db), actor: User = Depends(admin_only)) -> ApprovalOut:
-    """Proposes a new user; another admin approves, then the user is emailed an invitation."""
-    request = user_service.propose_new_user(db, actor, email=payload.email, full_name=payload.full_name,
-                                            phone=payload.phone, roles=payload.roles, fund_ids=payload.fund_ids)
-    return to_out(db, request, actor)
+@router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def create_user(payload: UserCreate, db: Session = Depends(get_db), actor: User = Depends(admin_only)) -> UserOut:
+    """Creates the user at once and emails them an invitation."""
+    user = user_service.create_new_user(db, actor, email=payload.email, full_name=payload.full_name,
+                                        phone=payload.phone, roles=payload.roles, fund_ids=payload.fund_ids)
+    return _out(db, user)
 
 
 @router.patch("/{user_id}", response_model=ApprovalOut, status_code=status.HTTP_202_ACCEPTED)

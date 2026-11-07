@@ -1,7 +1,8 @@
 # Pensionz — UAT server guide
 
-User acceptance testing of Phases 0–7 (the Phase 0–5 features can be tried now; bonus and the member portal follow). This page covers installing the UAT server, the logins, and the
-sample data testers will find. Everything in the data set is **invented**: no real people, employers or funds.
+User acceptance testing of Phases 0–7. This page covers installing the UAT server, the logins, and the sample data
+testers will find. The test steps are in `docs/uat/Pensionz-UAT-Guide.docx`, and results go in
+`docs/uat/Pensionz-UAT-Tracker.xlsx`. Everything in the data set is **invented**: no real people, employers or funds.
 
 ## 1a. Run UAT on the development machine (current set-up)
 
@@ -23,6 +24,12 @@ calls) and **8026** (Mailpit, for sign-in codes). The script adds a Windows Fire
 administrator; otherwise open them yourself. Testers open `http://<PC address>:5278`; `status` prints the exact
 URLs. The PC's address comes from DHCP. If it
 changes, run `.\uat-local.ps1 start` again and give testers the new address. Keep the PC awake while testing.
+
+Testing alone on this PC needs no administrator rights or firewall rule: add `-Address localhost` to `reset` or `start`
+and open `http://localhost:5278` (the firewall warning can be ignored).
+
+**Load the data at least one day before testing bonus** (scenario S09). Allocations post on the day they are approved,
+so a bonus period that ends on the day the data was loaded has almost nothing to credit.
 
 ## 1b. Install on a separate Linux server with Docker
 
@@ -95,8 +102,8 @@ After a `reset`, the history moves forward with the calendar.
 | compliance@pensionz.dev | Owen Compliance | Compliance | KYC review queue: documents, risk, return / approve / reject |
 | rm@pensionz.dev | Pemphero Relationships | Relationship manager | Capturing KYC applications for clients |
 | auditor@pensionz.dev | Queen Auditor | Auditor (read-only) | Looking at everything, changing nothing |
-| finance@pensionz.dev | Linda Finance | Finance | — (finance screens come in later phases) |
-| finance.checker@pensionz.dev | Mphatso Finance-Checker | Finance checker | — (later phases) |
+| finance@pensionz.dev | Linda Finance | Finance | Processing months, ledger, bonus declarations and runs |
+| finance.checker@pensionz.dev | Mphatso Finance-Checker | Finance checker | Approving bonus declarations, runs and reversals |
 | benefits@pensionz.dev | Ida Benefits | Benefits officer | — (claims come in Phase 8) |
 | benefits.checker@pensionz.dev | James Benefits-Checker | Benefits checker | — (Phase 8) |
 | benefits.l2@pensionz.dev | Kondwani Benefits-L2 | Benefits approver (level 2) | — (Phase 8) |
@@ -111,12 +118,20 @@ Fund-level staff can work in all four sample funds. Administrators and the audit
 | po@pensionz.dev | Steve Principal-Officer | **Chikwawa Tea Estates** (CTE01, umbrella fund UMB01) and **Lakeshore Sugar Company** (LSC01, stand-alone fund LSS01): two employers in two funds | Dashboard, sending schedules, payment notices, members, requests, statements, organisation KYC, switching employer |
 | po2@pensionz.dev | Vitumbiko Principal-Officer | **Nkhata Bay Logistics** (NBL01, UMB01) | An employer in arrears with a part payment waiting for confirmation |
 
+### Member portal — code by email at every sign-in
+
+The sample data has no logins linked to members. Testers create them in scenario S10: staff choose **Invite to portal**
+on a member, or the member registers from the sign-in page. Both emails arrive in Mailpit.
+
+| Email | Name | Role | State |
+|---|---|---|---|
+| member@pensionz.dev | Tiwonge Member | Member | Not linked to a membership: My pension opens with a message saying so |
+| individual@pensionz.dev | Upile Individual | Individual (personal pension) | Not linked to a membership: same message (test S10-11) |
+
 ### Other portals (not part of this UAT round)
 
 | Email | Name | Role | State |
 |---|---|---|---|
-| member@pensionz.dev | Tiwonge Member | Member | Placeholder page — the member portal comes in Phase 7 |
-| individual@pensionz.dev | Upile Individual | Individual (personal pension) | Placeholder — Phase 7 |
 | trustee@pensionz.dev | Ruth Trustee | Trustee | Placeholder — later phase |
 
 Staff can invite more principal officers from an employer's screen; the invitation email arrives in Mailpit.
@@ -199,6 +214,11 @@ take the next numbers.
 - **po@** → Statements → invoice, statement of contributions, arrears statement (PDF).
 - **po@** → Organisation & KYC → *Start KYC*. **compliance@** reviews it: returns it, then approves. Then
   try *Change details*.
+- **finance@** → Funds → UMB01 → Bonus → declare a rate. **finance.checker@** approves. See scenario S09 in the guide for
+  known answers.
+- **members@** → Enquiries → a member who has an email address → *Invite to portal*. The member signs in and opens My
+  savings, statements and requests. The 16 sample members have no email address, so add one first or use the members
+  created in scenario S05.
 - Access limits: po2@ must not see Chikwawa or Lakeshore; staff can't use the portal; nobody approves their
   own change.
 
@@ -206,8 +226,8 @@ take the next numbers.
 
 - Defined-benefit contributions (MET01) can't be allocated yet, and late-payment interest is calculated but not
   posted.
-- Sign-in codes go by email only (SMS comes later). Member, individual and trustee portals come in later
-  phases.
+- Sign-in codes go by email only (SMS comes later). The trustee portal comes in a later phase, and a personal pension
+  holder's login can't be linked to a membership by invitation yet.
 - Reminder emails (due date, arrears) go out each morning at 07:30 server time. Results of a test show up the
   next day; staff can run the job by hand with
   `docker compose -f docker-compose.yml -f docker-compose.uat.yml exec backend python -m app.worker run employer_reminders`.

@@ -32,7 +32,7 @@ spec = importlib.util.spec_from_file_location("cases", HERE / "cases.py")
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 
-VERSION = "1.0"
+VERSION = "1.1"
 ISSUED = date.today()
 TEAL = RGBColor(0x0B, 0x5C, 0x68)
 TEAL_HEX = "0B5C68"

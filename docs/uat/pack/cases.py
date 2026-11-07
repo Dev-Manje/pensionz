@@ -49,13 +49,11 @@ SCENARIOS = [
         "story": ("As the system administrator, I want to give staff the logins and roles they need and keep the regulatory "
                   "figures up to date, so that only the right people can act and the rules in force are correct."),
         "tests": [
-            dict(id="S01-01", title="Create a staff user (maker-checker)", login="admin@ then admin2@", priority="Critical", refs="FR-SEC-004, FR-SEC-003",
+            dict(id="S01-01", title="Create a staff user", login="admin@", priority="Critical", refs="FR-SEC-002, FR-SEC-003, FR-SEC-004",
                  steps=["Sign in as admin@. Open Users → Add user.",
-                        "Email mercy.tester@uat.pensionz.dev, full name Mercy Tester, role Member administration, fund LSS01. Send for approval.",
-                        "In a private window sign in as admin2@. Open Approvals → To review, open the request, check the details, Approve.",
+                        "Email mercy.tester@uat.pensionz.dev, full name Mercy Tester, role Member administration, fund LSS01. Add user.",
                         "Open Mailpit and find the invitation to mercy.tester@."],
-                 expect=["The user shows \"Change waiting\" until admin2@ approves; then status Invitation sent.",
-                         "admin@ cannot approve their own request (no Approve button, or a message saying so).",
+                 expect=["The user is listed straight away, waiting for them to set a password; no approval is needed.",
                          "The invitation email arrives with a link to set a password."]),
             dict(id="S01-02", title="New user sets a password and sees only their work", login="mercy.tester@", priority="High", refs="FR-SEC-004",
                  steps=["Open the link in the invitation email, set a password, sign in.",

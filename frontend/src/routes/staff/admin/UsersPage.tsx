@@ -27,7 +27,7 @@ import { StatusChip } from "../../../components/StatusChip";
 import { TableStateRow } from "../../../components/TableStateRow";
 import { useFeedback } from "../../../components/feedback/FeedbackProvider";
 import { useAuth } from "../../../auth/AuthContext";
-import { useProposeUser, useProposeUserUpdate, useSendPasswordLink, useUsers } from "../../../queries/users";
+import { useCreateUser, useProposeUserUpdate, useSendPasswordLink, useUsers } from "../../../queries/users";
 import { useFunds } from "../../../queries/funds";
 import { formatDateTime } from "../../../utils/date";
 import { ALL_FUNDS_ROLES, PORTAL_ROLES, ROLE_LABELS, STAFF_ROLES, type FundSummary, type User, type UserRole, type UserStatus } from "../../../api/types";
@@ -83,7 +83,7 @@ function FundPicker({ value, onChange }: { value: string[]; onChange: (ids: stri
 }
 
 function UserDialog({ user, onClose }: { user: User | null; onClose: () => void }) {
-  const propose = useProposeUser();
+  const create = useCreateUser();
   const update = useProposeUserUpdate();
   const feedback = useFeedback();
   const [email, setEmail] = useState(user?.email ?? "");
@@ -93,7 +93,7 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
   const [status, setStatus] = useState<UserStatus>(user?.status ?? "active");
   const [fundIds, setFundIds] = useState<string[]>(user?.fund_ids ?? []);
   const [error, setError] = useState<string | null>(null);
-  const busy = propose.isPending || update.isPending;
+  const busy = create.isPending || update.isPending;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -105,10 +105,11 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
     try {
       if (user) {
         await update.mutateAsync({ id: user.id, input: { full_name: fullName, phone: phone || null, roles, status, fund_ids: fundIds } });
+        feedback.success("Sent for approval — another administrator must approve it before it takes effect.");
       } else {
-        await propose.mutateAsync({ email, full_name: fullName, phone: phone || null, roles, fund_ids: fundIds });
+        await create.mutateAsync({ email, full_name: fullName, phone: phone || null, roles, fund_ids: fundIds });
+        feedback.success(`User added. An invitation has been sent to ${email}.`);
       }
-      feedback.success("Sent for approval — another administrator must approve it before it takes effect.");
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -122,8 +123,9 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Alert severity="info">
-              {user ? "Changes" : "New users"} need approval from a second administrator. Once approved, a new user gets an
-              email invitation to set their own password.
+              {user
+                ? "Changes need approval from a second administrator."
+                : "The user is added straight away and gets an email invitation to set their own password."}
             </Alert>
             {!user && (
               <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required fullWidth autoComplete="off" />
@@ -145,7 +147,7 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="contained" disabled={busy}>
-            {busy ? "Sending…" : "Send for approval"}
+            {busy ? "Sending…" : user ? "Send for approval" : "Add user"}
           </Button>
         </DialogActions>
       </form>
@@ -166,7 +168,7 @@ function userStatus(u: User) {
   return u.status;
 }
 
-// Staff and portal logins (FR-SEC-001). Admins propose; another admin approves.
+// Staff and portal logins (FR-SEC-001). Admins add users directly; changes to a user need another admin.
 export function UsersPage() {
   const { user: me } = useAuth();
   const isAdmin = me?.roles.includes("admin") ?? false;
@@ -191,7 +193,7 @@ export function UsersPage() {
     <>
       <PageHeader
         title="Users"
-        description="Staff, principal officers and members who can sign in. Every change is approved by a second administrator."
+        description="Staff, principal officers and members who can sign in. Changes to an existing user are approved by a second administrator."
         action={isAdmin && <Button variant="contained" onClick={() => setEditing("new")}>Add user</Button>}
       />
       <TextField

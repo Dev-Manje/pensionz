@@ -507,6 +507,12 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
           access), lockout and password reset, phone and desktop.
 - [x] UAT defect log (`docs/uat/defects.md`): ID, scenario, steps, expected vs actual, severity, status. — started
       2026-11-03 (UAT-001 fixed: sign-in returned a principal officer to a leftover staff page).
+- [x] **Decision 2026-11-07 (user, during S01-01):** adding a user, administrators included (confirmed by the user after the risk was raised), needs no maker-checker: it takes effect at once, is audited
+      and emails the invitation. Changes to an existing user's roles, status or funds stay maker-checker. Guide S01-01 updated;
+      the tracker's S01-01 row still needs rebuilding.
+      The user relies on audit and a strong password policy as the controls for this. **Not yet adequate (found 2026-11-07):**
+      no screen or API reads `audit_event`; user-creation events carry no IP address; passwords only need 8 characters with a
+      letter and a number; staff have no second sign-in factor (FR-SEC-004). Waiting for the user's decision on what to build.
 - [ ] UAT session(s) run with the user; every scenario marked pass / fail / not tested.
 - [ ] Fix UAT defects (each fix verified with `pz-verify` and re-tested in its scenario).
 - [ ] **UAT sign-off from the user** — only then start Phase 8.

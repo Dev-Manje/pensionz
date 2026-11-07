@@ -28,8 +28,8 @@ wording, colours → `theme.ts`) and `BRAND_*` settings in `backend/app/core/con
 - Maker-checker engine: `approval_request` + `services/approvals.py` (register an
   `ApprovalKind` with checker roles and an `apply` function; `submit` → checkers notified;
   approve/reject/cancel with row lock, initiator ≠ checker, 409 when already decided, reject needs
-  a reason). Generic API `/api/v1/approvals`. First kind: `user_access` (create user, change
-  name/phone/roles/status — checker: another admin).
+  a reason). Generic API `/api/v1/approvals`. First kind: `user_access` (change name/phone/roles/status/funds
+  — checker: another admin). Adding a user is immediate and audited since 2026-11-07, with no approval.
 - Notifications: `user_notification` (bell) + `notification_outbox` (email) written in the same
   commit; worker delivers every 5s with SKIP LOCKED and retries 1m/5m/30m/2h. API
   `/api/v1/me/notifications` (paged), `/unread-count`, `/{id}/read`, `/read-all`.
@@ -40,7 +40,7 @@ wording, colours → `theme.ts`) and `BRAND_*` settings in `backend/app/core/con
 
 **Frontend.** React 18 + TS + Vite + MUI, react-query. Login / forgot / reset password,
 `RoleRouter` (sections: My pension `/member`, My schemes `/po`, Home, Approvals, Users),
-notifications bell + page, change password, Users admin (propose create/change, send
+notifications bell + page, change password, Users admin (add directly, propose change, send
 invitation/reset link), Approvals queue (to review / my requests / history, diff view,
 approve/reject/withdraw, deep link `/approvals/<id>`).
 

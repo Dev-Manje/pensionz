@@ -1,6 +1,7 @@
-"""User administration. Creating a user and changing a user's roles or status
-are maker-checker: one admin proposes, a different admin approves
-(approval kind "user_access"). Sending a password link is immediate."""
+"""User administration. Creating a user is immediate (decided 2026-11-07, UAT): the admin
+who adds them is recorded in the audit trail and the user is emailed an invitation.
+Changing an existing user's roles, status or funds is maker-checker: one admin proposes, a
+different admin approves (approval kind "user_access"). Sending a password link is immediate."""
 import secrets
 import uuid
 
@@ -47,26 +48,28 @@ def snapshot(db: Session, user: User) -> dict:
     }
 
 
-def _role_names(roles: list[UserRole]) -> str:
-    return ", ".join(r.value.replace("_", " ") for r in roles) or "no roles"
+def _create(db: Session, actor: User, *, email: str, full_name: str, phone: str | None, roles: list[UserRole], fund_ids: set) -> User:
+    # Nobody knows this password: the user sets theirs from the emailed link.
+    user = identity.create_user(db, email, secrets.token_urlsafe(32), roles, full_name=full_name, phone=phone)
+    fund_access.set_access(db, user.id, fund_ids, actor.id)
+    token = passwords.issue_token(db, user, "invite", actor.id)
+    notifications.notify_invite(db, user, token, passwords.INVITE_DAYS)
+    audit.record(db, actor.id, "user", user.id, "created", after=snapshot(db, user))
+    return user
 
 
-def propose_new_user(db: Session, maker: User, *, email: str, full_name: str, phone: str | None,
-                     roles: list[UserRole], fund_ids: list[uuid.UUID] | None = None) -> ApprovalRequest:
+def create_new_user(db: Session, actor: User, *, email: str, full_name: str, phone: str | None,
+                    roles: list[UserRole], fund_ids: list[uuid.UUID] | None = None) -> User:
     email = email.strip().lower()
     if identity.find_by_email(db, email) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "A user with this email already exists")
     if not roles:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Give the user at least one role")
-    request = approvals.submit(
-        db, maker, KIND, entity_type="user", entity_id=None,
-        summary=f"New user {full_name} <{email}> with {_role_names(roles)}",
-        payload={"action": "create", "email": email, "full_name": full_name, "phone": phone,
-                 "roles": [r.value for r in roles], "funds": _fund_codes(db, fund_ids or [])},
-    )
+    _fund_codes(db, fund_ids or [])  # refuses a fund that doesn't exist
+    user = _create(db, actor, email=email, full_name=full_name, phone=phone, roles=roles, fund_ids=set(fund_ids or []))
     db.commit()
-    db.refresh(request)
-    return request
+    db.refresh(user)
+    return user
 
 
 def propose_update(db: Session, maker: User, user: User, *, full_name: str | None, phone: str | None,
@@ -101,17 +104,12 @@ def propose_update(db: Session, maker: User, user: User, *, full_name: str | Non
 
 def _apply(db: Session, request: ApprovalRequest, checker: User) -> None:
     data = request.payload
-    if data["action"] == "create":
+    if data["action"] == "create":  # only requests raised before creation became immediate
         if identity.find_by_email(db, data["email"]) is not None:
             raise HTTPException(status.HTTP_409_CONFLICT, "A user with this email was created in the meantime")
-        # Nobody knows this password: the user sets theirs from the emailed link.
-        user = identity.create_user(db, data["email"], secrets.token_urlsafe(32), [UserRole(r) for r in data["roles"]],
-                                    full_name=data["full_name"], phone=data.get("phone"))
+        user = _create(db, checker, email=data["email"], full_name=data["full_name"], phone=data.get("phone"),
+                       roles=[UserRole(r) for r in data["roles"]], fund_ids=_fund_ids(db, data.get("funds", [])))
         request.entity_id = str(user.id)
-        fund_access.set_access(db, user.id, _fund_ids(db, data.get("funds", [])), checker.id)
-        token = passwords.issue_token(db, user, "invite", checker.id)
-        notifications.notify_invite(db, user, token, passwords.INVITE_DAYS)
-        audit.record(db, checker.id, "user", user.id, "created", after=snapshot(db, user))
         return
 
     user = db.get(User, uuid.UUID(request.entity_id))
