@@ -656,5 +656,8 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
   `docs/uat/Pensionz-UAT-Main-Journey.docx` (`docs/uat/pack/build_journey.py`), the way the user wants to test: scenario 1 new officer to printed statements,
   scenario 2 reports on existing data. Its figures come from an API dry run on a throwaway copy of UAT; the screens weren't clicked through. Defects found:
   UAT-002, UAT-003, UAT-004. Main guide not dry-run (S07-01 says Continue where the button is Start). UAT-002, 003 and 004 fixed the same day at the user's request (pytest 329
-  passed; both scenarios re-run through the API on a throwaway copy, PDFs read), awaiting the user's re-test; guide now version 1.1. **Resume here:** the user's decision
-  on whether this guide replaces the 73-test guide for sign-off; then run the sessions.
+  passed; both scenarios re-run through the API on a throwaway copy, PDFs read), awaiting the user's re-test; guide now version 1.1. **Decision (user, 2026-11-07):** the main journey guide stands on its own as a quick check; the 73-test guide
+  and tracker stay, and remain the sign-off for Phase 8. Main journey tracker added: `docs/uat/Pensionz-UAT-Main-Journey-Tracker.xlsx` (`docs/uat/pack/build_journey_tracker.py`).
+  Member portal checked against FR-PRT-002: built in Phase 7, except claims (Phase 8), life certificates (`FR-PAY-006/007` task) and projections (no task yet; raised with
+  the user). Sample UAT members have no email, so they can't be invited or register; only members created in testing can (S10 / Chifundo). The 73-test tracker's
+  status colours don't show (conditional fill uses fgColor; the new tracker uses bgColor), not yet fixed. **Resume here:** run the sessions.
