@@ -660,4 +660,5 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
   and tracker stay, and remain the sign-off for Phase 8. Main journey tracker added: `docs/uat/Pensionz-UAT-Main-Journey-Tracker.xlsx` (`docs/uat/pack/build_journey_tracker.py`).
   Member portal checked against FR-PRT-002: built in Phase 7, except claims (Phase 8), life certificates (`FR-PAY-006/007` task) and projections (no task yet; raised with
   the user). Sample UAT members have no email, so they can't be invited or register; only members created in testing can (S10 / Chifundo). The 73-test tracker's
-  status colours don't show (conditional fill uses fgColor; the new tracker uses bgColor), not yet fixed. **Resume here:** run the sessions.
+  status colours don't show (conditional fill uses fgColor; the new tracker uses bgColor), not yet fixed. The user asked for the member portal in the test for a 360 experience: Scenario 3 (10 tests) added to the main journey guide and tracker, clicked through on real
+  screens on a throwaway copy of UAT with no defects. **Resume here:** rebuild the guide if it was open in Word (`python -X utf8 -B docs/uat/pack/build_journey.py`); run the sessions.

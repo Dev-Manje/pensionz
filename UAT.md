@@ -122,8 +122,9 @@ Fund-level staff can work in all four sample funds. Administrators and the audit
 
 ### Member portal — code by email at every sign-in
 
-The sample data has no logins linked to members. Testers create them in scenario S10: staff choose **Invite to portal**
-on a member, or the member registers from the sign-in page. Both emails arrive in Mailpit.
+The sample data has no logins linked to members, and sample members have no email until staff record one (Members → the member →
+**Correct details**). Testers create logins in scenario S10, or in Scenario 3 of the main journey guide for sample members Thoko Mwale and
+Mercy Chirwa: staff choose **Invite to portal** on a member, or the member registers from the sign-in page. Both emails arrive in Mailpit.
 
 | Email | Name | Role | State |
 |---|---|---|---|

@@ -19,7 +19,8 @@ spec.loader.exec_module(J)
 B = J.B
 
 GUIDE = "Pensionz-UAT-Main-Journey.docx"
-SCENARIOS = (("Scenario 1: new officer to printed statements", J.SCENARIO_1), ("Scenario 2: statements and reports on existing data", J.SCENARIO_2))
+SCENARIOS = (("Scenario 1: new officer to printed statements", J.SCENARIO_1), ("Scenario 2: statements and reports on existing data", J.SCENARIO_2),
+             ("Scenario 3: the member portal", J.SCENARIO_3))
 RESULT_COLOURS = {"Pass": "C6EFCE", "Fail": "FFC7CE", "Blocked": "FFEB9C", "Not tested": "EDEDED"}
 SEVERITIES = ("Critical", "High", "Medium", "Low")
 DEFECT_ROWS = 60
@@ -71,6 +72,7 @@ def build(path):
         ("4", "Reference: logins, member details and the known answers from the guide."),
         ("5", "Result: complete it when you finish."),
         ("", ""),
+        ("Codes", "One login can ask for 5 sign-in codes in 15 minutes. If you see You have asked for too many codes, wait 15 minutes. It isn't a defect."),
         ("Results", "Pass: every \"Pass if\" point is true. Fail: at least one isn't. Blocked: couldn't run because of another problem. Not tested: not run yet."),
         ("Severity", "Critical: wrong money, a security breach or lost data. High: blocks a step, or a wrong figure on a document. Medium: works with a workaround. Low: cosmetic or wording."),
         ("", ""),
@@ -189,6 +191,7 @@ def build(path):
     sections = [("Where", ["What", "Where"], [("Pensionz", "http://localhost:5278"), ("Mailpit (emails and codes)", "http://localhost:8026"), ("Upload documents", "docs/uat/sample-files in the project folder")]),
                 ("Logins", ["Login", "Used for"], J.LOGINS),
                 ("Scenario 1: members to add at Test 1.7", ["Member", "Details", "National ID", "Emp. no.", "Salary", "Email"], J.MEMBERS),
+                ("Scenario 3: members who get a login", ["Member", "Member no.", "How they get a login", "Email"], J.PORTAL_MEMBERS),
                 ("Scenario 1: known answers for October 2026", ["Member", "Paid: employee / employer", "Fee: employee / employer", "Credited: employee", "Credited: employer", "Credited: total"], J.ANSWERS)]
     for _, t in all_tests:
         if t.get("table"):
@@ -202,7 +205,7 @@ def build(path):
     # ---- Result
     so = wb.create_sheet("Result")
     B._title(so, "Result", "A quick check only: this doesn't sign off Phase 8, which stays with the 73-test tracker.")
-    items = (("Scenario 1 passed", f'=Dashboard!C5&" of "&Dashboard!B5'), ("Scenario 2 passed", f'=Dashboard!C6&" of "&Dashboard!B6'), ("Where we are", f"=Dashboard!B{s0}"),
+    items = (*((f"Scenario {i} passed", f'=Dashboard!C{4 + i}&" of "&Dashboard!B{4 + i}') for i in range(1, len(SCENARIOS) + 1)), ("Where we are", f"=Dashboard!B{s0}"),
              ("Problems to fix", None), ("Are we on the right path? (Yes / Yes with the changes above / No)", None))
     for r, (label, value) in enumerate(items, 4):
         so.cell(row=r, column=1, value=label).font = B.F(bold=True)
@@ -211,12 +214,14 @@ def build(path):
         c.font, c.alignment, c.border = B.F(), B.WRAP, B.BOX
         if value is None:
             c.fill = B.INPUT_FILL
-    so.row_dimensions[7].height = 70
+    problems_row, decision_row = 4 + len(items) - 2, 4 + len(items) - 1
+    so.row_dimensions[problems_row].height = 70
     decision = DataValidation(type="list", formula1='"Yes,Yes with the changes above,No"', allow_blank=True)
     so.add_data_validation(decision)
-    decision.add("B8")
-    B._head(so, 10, ["Name", "Role", "Signature", "Date"])
-    for r, role in enumerate(("Tester", "Business owner"), 11):
+    decision.add(f"B{decision_row}")
+    sign = decision_row + 2
+    B._head(so, sign, ["Name", "Role", "Signature", "Date"])
+    for r, role in enumerate(("Tester", "Business owner"), sign + 1):
         so.cell(row=r, column=2, value=role).font = B.F()
         for col in range(1, 5):
             so.cell(row=r, column=col).border = B.BOX

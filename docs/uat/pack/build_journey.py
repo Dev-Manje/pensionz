@@ -2,6 +2,7 @@
 
   Scenario 1  a new principal officer takes an employer from invitation to printed statements
   Scenario 2  statements and reports on the sample data already loaded
+  Scenario 3  sample members use the member portal
 
 Run:  python docs/uat/pack/build_journey.py   (needs python-docx)
 
@@ -16,7 +17,7 @@ spec = importlib.util.spec_from_file_location("uat_build", pathlib.Path(__file__
 B = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(B)
 
-VERSION = "1.1"
+VERSION = "1.2"
 OFFICER = "tamanda.banda@uat.pensionz.dev"
 
 LOGINS = [
@@ -31,6 +32,8 @@ LOGINS = [
     ("po@pensionz.dev", "Sample officer: Chikwawa Tea (CTE01) and Lakeshore Sugar (LSC01)"),
     ("po2@pensionz.dev", "Sample officer: Nkhata Bay Logistics (NBL01)"),
     (OFFICER, "The new officer you create in test 1.1; you choose the password in test 1.2"),
+    ("thoko.mwale@uat.pensionz.dev", "Member: invited by staff in test 3.2"),
+    ("mercy.chirwa@uat.pensionz.dev", "Member: registers online in test 3.10"),
 ]
 
 FIXED_DEFECTS = [
@@ -222,6 +225,89 @@ SCENARIO_2 = [
          expect=["po2@ gets \"not found\" or \"no access\", and no Chikwawa data is shown."]),
 ]
 
+THOKO = "thoko.mwale@uat.pensionz.dev"
+MERCY = "mercy.chirwa@uat.pensionz.dev"
+PORTAL_MEMBERS = [
+    ("Thoko Mwale", "UMB01000001", "Staff invite", THOKO),
+    ("Mercy Chirwa", "UMB01000005", "Registers online: ID number MW830530004X, born 30 May 1983", MERCY),
+]
+
+SCENARIO_3 = [
+    dict(id="3.1", title="Staff record the members' email addresses", login="members@, then members.checker@",
+         steps=["As members@ open Enquiries → fund UMB01 → Thoko Mwale. Choose Invite to portal.",
+                f"Open Members → fund UMB01 → Thoko Mwale → Correct details. Go to step 3, Address and contact, and enter the email {THOKO}. Go to Review and submit, then Submit for approval.",
+                f"Do the same for Mercy Chirwa with {MERCY}.",
+                "As members.checker@ open Approvals → To review and approve both requests."],
+         expect=["Before the email is recorded, the invitation is refused with \"Record the member's email address first (Correct details)\".",
+                 "After approval, both members' records show the new email."]),
+    dict(id="3.2", title="Staff invite Thoko; Thoko signs in", login=f"members@, then {THOKO}",
+         steps=["As members@ open Enquiries → fund UMB01 → Thoko Mwale → Invite to portal.",
+                "In Mailpit open the invitation to Thoko and follow the link.",
+                "Choose the password Blue-Kettle-Runs-42. Set password and sign in.",
+                "Enter the 6-digit code from the newest Mailpit email. Sign in."],
+         expect=["The screen says Invitation sent to Thoko's email, and the Invite to portal button disappears.",
+                 "The password screen names Thoko's email and shows the password rule.",
+                 "Thoko lands on My savings, signed in as a Member, with no staff menus."]),
+    dict(id="3.3", title="Member sees their savings", login=THOKO,
+         steps=["Look at My savings. Then narrow the browser window to phone width and look again."],
+         expect=["Total savings MWK 6,885,000.00. Employee account MWK 2,295,000.00. Employer account MWK 4,590,000.00. Contributions credited up to Oct 2026.",
+                 "These equal the staff enquiry in test 2.6.",
+                 "At phone width everything still fits, with no sideways scrolling of the page."]),
+    dict(id="3.4", title="Member's transactions and statements", login=THOKO,
+         steps=["Open Transactions.",
+                "Open Statements. Choose Open benefit statement (PDF).",
+                "Set From to 01/01/2024 and leave To as today. Choose Account statement, Contributions trail and Voluntary contributions in turn."],
+         expect=["Transactions: 68 lines, 25 to a page, newest first. The first month shows Contributions Oct 2026: +MWK 135,000.00 (Employer) and +MWK 67,500.00 (Employee).",
+                 "Benefit statement: total MWK 6,885,000.00.",
+                 "Account statement: 4 pages, balance brought forward 0.00, current balance 6,885,000.00, and 202,500.00 not yet due in the aged analysis.",
+                 "Contributions trail: total 6,885,000.00, with 67,500.00 and 135,000.00 a month. Voluntary contributions: total 0.00."]),
+    dict(id="3.5", title="Member sees only their own records", login=f"members@, then {THOKO}",
+         steps=["As members@ open Enquiries → Mercy Chirwa and copy the long ID at the end of the page address.",
+                "As Thoko, open http://localhost:5278/member/ followed by that ID.",
+                "As Thoko, open http://localhost:5278/enquiries/ followed by that ID."],
+         expect=["The first address shows Membership not found. The second shows You don't have access to this screen.",
+                 "Nothing about Mercy appears on either."]),
+    dict(id="3.6", title="Member changes contact details; staff check them", login=f"{THOKO}, then members.checker@",
+         steps=["As Thoko open My details → Change contact details. Enter mobile +265 888 555 111 and postal address P.O. Box 77, Blantyre. Send for checking.",
+                "Open Requests. Then go back to My details.",
+                "As members.checker@ open Approvals → To review and approve the request.",
+                "As Thoko open Requests and My details."],
+         expect=["While waiting: the request shows Being checked, My details says a change is waiting, and the change buttons are hidden.",
+                 "After approval: the request shows Done and the new mobile and postal address appear."]),
+    dict(id="3.7", title="Member changes bank account: code and approval", login=f"{THOKO}, then members.checker@",
+         steps=["As Thoko open My details → Change bank account. Bank National Bank of Malawi, branch Blantyre, account number 1234567890.",
+                "Choose Email me a code. Enter 000000 and choose Send for checking.",
+                "Enter the code from the newest Mailpit email. Send for checking.",
+                "As members.checker@ open Approvals → To review and approve the request.",
+                "As Thoko open My details. Open Mailpit."],
+         expect=["The wrong code is refused with That code isn't right — 4 tries left, and nothing goes for approval.",
+                 "Nothing changes until the checker approves.",
+                 "After approval the account shows as Thoko Mwale •••• 7890; the full number isn't shown.",
+                 "Mailpit has an email telling Thoko the bank account was changed, and to contact the administrator if Thoko didn't ask for it."]),
+    dict(id="3.8", title="Member changes beneficiaries", login=f"{THOKO}, then members.checker@",
+         steps=["As Thoko open Beneficiaries and check the current nomination.",
+                "Change nomination. Set both shares to 50. Submit for approval.",
+                "As members.checker@ open Approvals → To review and approve the request.",
+                "As Thoko open Beneficiaries."],
+         expect=["Before: John Mwale, spouse, 60.00%; Tamara Mwale, child, guardian Thoko Mwale, 40.00%.",
+                 "While waiting, the page says the new nomination is waiting to be checked, and the old shares stay in place.",
+                 "After approval: both at 50.00%, nomination signed today."]),
+    dict(id="3.9", title="Member starts a KYC update", login=THOKO,
+         steps=["Open My details → Update my KYC. Look through the steps, then leave.",
+                "Go back to My details."],
+         expect=["A KYC form with 8 steps opens, with a KYC reference, marked Not sent yet.",
+                 "My details now offers Continue with that KYC reference instead of Update my KYC."]),
+    dict(id="3.10", title="Member registers themselves", login="(not signed in)",
+         steps=["Sign out. On the sign-in page choose Register with your member number.",
+                "Enter member number UMB01000005, ID number MW830530004X and date of birth 31/05/1983 (one day out). Continue. Note the message and check Mailpit.",
+                "Back to sign in, then register again with date of birth 30/05/1983. Continue.",
+                "Enter code 000000 with the password Blue-Kettle-Runs-42. Create my login.",
+                "Enter the code from the newest Mailpit email to Mercy. Create my login."],
+         expect=["Both attempts show the same message, so the screen never reveals who is a member. Mailpit has a code only after the correct details.",
+                 "The wrong code is refused with That code isn't right — 4 tries left.",
+                 "Mercy lands on My savings: total MWK 2,793,952.50, employee MWK 931,317.50, employer MWK 1,862,635.00, contributions up to Aug 2026, Nkhata Bay Logistics."]),
+]
+
 
 def tests(D, items):
     for t in items:
@@ -249,7 +335,8 @@ def build(path):
     D.table(None, [("Version", f"{VERSION}, {date.today():%d %B %Y}"),
                    ("Scenario 1", f"A new principal officer takes an employer from invitation to printed statements ({len(SCENARIO_1)} tests)"),
                    ("Scenario 2", f"Statements and reports on the sample data already in the system ({len(SCENARIO_2)} tests)"),
-                   ("Results", "In the boxes in this guide")], [3.5, 13.5])
+                   ("Scenario 3", f"Sample members use the member portal ({len(SCENARIO_3)} tests)"),
+                   ("Results", "In the boxes in this guide, or in Pensionz-UAT-Main-Journey-Tracker.xlsx")], [3.5, 13.5])
     D.p("All people, employers, funds and documents here and in the test system are invented.", italic=True, size=9)
 
     D.h("Before you start", 1)
@@ -257,9 +344,10 @@ def build(path):
                                 ("Upload documents", "docs/uat/sample-files in the project folder")], [5.0, 12.0], shade_first_col=True)
     for text in ("Password for every sample login: Pensionz2026. Sample logins end in @pensionz.dev.",
                  "Use two windows, one normal and one private, because most changes need a second person to approve them.",
-                 "Principal officers get a 6-digit code at every sign-in and before sending a schedule or payment notice. Open the newest Mailpit email to that address. A code works once, for 10 minutes.",
+                 "Principal officers and members get a 6-digit code at every sign-in and before sending a schedule, a payment notice or a bank change. Open the newest Mailpit email to that address. A code works once, for 10 minutes.",
+                 "One login can ask for 5 codes in 15 minutes. If you see You have asked for too many codes, wait 15 minutes. That is the security limit working, not a defect.",
                  "A test passes only if every \"Pass if\" point is true. If something fails, note it in the Remarks box and carry on if you can.",
-                 "The scenarios are independent and can be run in either order. Test 1.12 uses the ledger table in test 2.10."):
+                 "The scenarios are independent and can be run in any order. Test 1.12 uses the ledger table in test 2.10. Scenario 3 runs once: it changes Thoko's contact details, bank account and nomination, but no figures in this guide."):
         D.bullet(text)
     D.p("Logins", bold=True, after=2, keep=True)
     D.table(["Login", "Used for"], LOGINS, [6.8, 10.2], font_size=8.5)
@@ -294,8 +382,17 @@ def build(path):
     D.p("Nothing in this scenario changes money or member records. No bonus has been declared on the sample data, so every bonus line is 0.00.")
     tests(D, SCENARIO_2)
 
+    D.page_break()
+    D.h("Scenario 3: the member portal", 1)
+    D.box("User story", "As a member, I want to see my savings and statements online and ask for changes to my details, and as the pension administrator I want to check those changes, so that members are informed and their records stay correct.")
+    D.p("Sample members have no email address, so staff add one first. Thoko has the longest history and is invited by staff. Mercy registers online.", keep=True)
+    D.table(["Member", "Member no.", "How they get a login", "Email"], PORTAL_MEMBERS, [2.8, 2.5, 6.0, 5.7], font_size=8.5)
+    D.p("Not built yet, so not part of this test: submitting and tracking claims (Phase 8), life certificates for pensioners, and benefit projections.", keep=True)
+    tests(D, SCENARIO_3)
+
     D.h("Result", 1)
     D.table(None, [("Scenario 1", "Passed        of " + str(len(SCENARIO_1))), ("Scenario 2", "Passed        of " + str(len(SCENARIO_2))),
+                   ("Scenario 3", "Passed        of " + str(len(SCENARIO_3))),
                    ("Problems to fix", "\n\n\n"), ("Decision", "☐ Accepted    ☐ Accepted with the conditions above    ☐ Not accepted")], [4.5, 12.5], shade_first_col=True)
     D.table(["Name", "Role", "Signature", "Date"], [("", "Tester", "", ""), ("", "Business owner", "", "")], [5.0, 4.0, 5.0, 3.0])
     D.d.save(path)
