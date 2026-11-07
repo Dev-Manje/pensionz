@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.request_context import current_ip
 from app.models.audit import AuditEvent
 
 
@@ -44,7 +45,7 @@ def record(
         action=action,
         before=_jsonable(before) if before is not None else None,
         after=_jsonable(after) if after is not None else None,
-        ip_address=ip_address,
+        ip_address=ip_address or current_ip.get(),
         fund_id=fund_id,
     )
     db.add(event)

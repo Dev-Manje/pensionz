@@ -1,10 +1,11 @@
 from fastapi import APIRouter
 
-from app.api.v1 import approvals, arrears, auth, bonus, categories, employer_applications, enquiries, fee_rules, funds, investment_options, kyc, ledger, member_imports, member_portal, members, notifications, officers, periods, po, po_members, po_remittances, receipts, reference, schedules, regulatory, schemes, setup, users
+from app.api.v1 import approvals, arrears, audit, auth, bonus, categories, employer_applications, enquiries, fee_rules, funds, investment_options, kyc, ledger, member_imports, member_portal, members, notifications, officers, periods, po, po_members, po_remittances, receipts, reference, schedules, regulatory, schemes, setup, users
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
 api_router.include_router(users.router)
+api_router.include_router(audit.router)
 api_router.include_router(approvals.router)
 api_router.include_router(notifications.router)
 api_router.include_router(funds.router)

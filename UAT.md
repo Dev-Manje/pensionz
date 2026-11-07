@@ -81,6 +81,8 @@ After a `reset`, the history moves forward with the calendar.
   schedule or a payment notice. Codes arrive in **Mailpit** at `http://UAT_HOST:8026`; open the newest
   message to that address. A code works once, for 10 minutes.
 - Five wrong passwords in a row lock an account for 15 minutes.
+- New passwords need at least 12 characters, capital and small letters and a number, and can't use common words or the
+  person's name. `Pensionz2026` still works on the sample logins, but it can't be chosen as a new password.
 - Every action that changes money or records needs a **second person** to approve it (maker-checker).
   Nobody can approve their own request, so test with two logins: two browsers, or a normal window plus
   a private window.
@@ -101,7 +103,7 @@ After a `reset`, the history moves forward with the calendar.
 | contributions.checker@pensionz.dev | Hastings Contributions-Checker | Contributions checker | Approving receipts, allocations and reversals |
 | compliance@pensionz.dev | Owen Compliance | Compliance | KYC review queue: documents, risk, return / approve / reject |
 | rm@pensionz.dev | Pemphero Relationships | Relationship manager | Capturing KYC applications for clients |
-| auditor@pensionz.dev | Queen Auditor | Auditor (read-only) | Looking at everything, changing nothing |
+| auditor@pensionz.dev | Queen Auditor | Auditor (read-only) | Looking at everything, changing nothing, including the Audit screen |
 | finance@pensionz.dev | Linda Finance | Finance | Processing months, ledger, bonus declarations and runs |
 | finance.checker@pensionz.dev | Mphatso Finance-Checker | Finance checker | Approving bonus declarations, runs and reversals |
 | benefits@pensionz.dev | Ida Benefits | Benefits officer | — (claims come in Phase 8) |

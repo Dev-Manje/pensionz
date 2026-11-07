@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
+    # New passwords must be at least this long (FR-SEC-004; rule shown in frontend NewPasswordFields).
+    password_min_length: int = 12
     # Sign-in lockout: this many wrong passwords in a row locks the account
     # for lockout_minutes (FR-SEC-004).
     max_failed_logins: int = 5

@@ -14,7 +14,7 @@ class AuditEvent(UUIDPKMixin, CreatedAtMixin, Base):
     Never updated or deleted."""
 
     __tablename__ = "audit_event"
-    __table_args__ = (Index("ix_audit_event_entity", "entity_type", "entity_id", "created_at"),)
+    __table_args__ = (Index("ix_audit_event_entity", "entity_type", "entity_id", "created_at"), Index("ix_audit_event_created_at", "created_at"))
 
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
     entity_type: Mapped[str] = mapped_column(String(60), nullable=False)

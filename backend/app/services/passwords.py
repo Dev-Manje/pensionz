@@ -37,14 +37,42 @@ def _bad(detail: str, code: int = status.HTTP_400_BAD_REQUEST) -> HTTPException:
     return HTTPException(status_code=code, detail=detail)
 
 
+# Words people build passwords on; a number or symbol around one, or letters swapped for look-alikes, doesn't help.
+_COMMON_WORDS = frozenset("""
+    password passwords passphrase passcode secret letmein welcome welcomeback changeme default temp temporary admin administrator
+    administration root user login access master superuser qwerty qwertyuiop asdfgh asdfghjkl zxcvbn zxcvbnm iloveyou loveyou sunshine
+    princess football baseball monkey dragon shadow michael jesus jesuschrist blessing blessings godisgood
+    pension pensions pensionz pensionfund retirement company office finance malawi lilongwe blantyre zomba mzuzu
+    january february march april june july august september october november december
+    monday tuesday wednesday thursday friday saturday sunday
+""".split())
+_LOOK_ALIKES = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i"})
+_RUNS = ("abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "asdfghjkl", "zxcvbnm")
+
+
+def _predictable(password: str) -> bool:
+    lowered = password.lower()
+    letters = sum(c.isalpha() for c in lowered)
+    if letters < 4 or len(set(lowered)) < 5:
+        return True
+    core = re.sub(r"^[^a-z]+|[^a-z]+$", "", lowered).translate(_LOOK_ALIKES)
+    return core in _COMMON_WORDS or any(core in run or core in run[::-1] for run in _RUNS)
+
+
 def check_policy(password: str, email: str | None = None) -> None:
-    """At least 8 characters, with a letter and a number, and not the email."""
-    if len(password) < 8:
-        raise _bad("Use at least 8 characters for the password")
-    if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
-        raise _bad("The password needs at least one letter and one number")
-    if email and password.strip().lower() == email.strip().lower():
-        raise _bad("The password can't be your email address")
+    """Long enough, mixed case with a number, not predictable, and not built on the person's email."""
+    if len(password) < settings.password_min_length:
+        raise _bad(f"Use at least {settings.password_min_length} characters for the password")
+    if not (re.search(r"[a-z]", password) and re.search(r"[A-Z]", password)):
+        raise _bad("The password needs both capital and small letters")
+    if not re.search(r"\d", password):
+        raise _bad("The password needs at least one number")
+    if email:
+        lowered = password.lower()
+        if any(len(part) >= 4 and part in lowered for part in re.split(r"[^a-z0-9]+", email.strip().lower().split("@")[0])):
+            raise _bad("The password can't contain your name or email address")
+    if _predictable(password):
+        raise _bad("That password is too easy to guess. Avoid common words, names of months or places, and keyboard patterns")
 
 
 def authenticate(db: Session, email: str, password: str, ip_address: str | None = None) -> User:

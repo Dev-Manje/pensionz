@@ -29,7 +29,11 @@ wording, colours → `theme.ts`) and `BRAND_*` settings in `backend/app/core/con
   `ApprovalKind` with checker roles and an `apply` function; `submit` → checkers notified;
   approve/reject/cancel with row lock, initiator ≠ checker, 409 when already decided, reject needs
   a reason). Generic API `/api/v1/approvals`. First kind: `user_access` (change name/phone/roles/status/funds
-  — checker: another admin). Adding a user is immediate and audited since 2026-11-07, with no approval.
+  — checker: another admin). Adding a user is immediate and audited since 2026-11-07, with no approval;
+  a new administrator alerts every administrator (`security.admin_added`).
+- Audit screen `/audit` (admin, auditor), API `/api/v1/audit` + `/filters`, `services/audit_trail.py` (masks ID and bank numbers,
+  hides secrets). `audit.record` takes the caller's IP from `core/request_context.current_ip`, set by middleware in `main.py`.
+- Password policy `services/passwords.check_policy`: `password_min_length` (12), mixed case, a number, no common words or email name.
 - Notifications: `user_notification` (bell) + `notification_outbox` (email) written in the same
   commit; worker delivers every 5s with SKIP LOCKED and retries 1m/5m/30m/2h. API
   `/api/v1/me/notifications` (paged), `/unread-count`, `/{id}/read`, `/read-all`.

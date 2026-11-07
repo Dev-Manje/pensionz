@@ -179,7 +179,7 @@ def test_invitation_acceptance_asks_portal_users_for_a_code(client, db, fund, ma
     _scheme(client, db, fund, maker, checker, new_officers=[{"full_name": "Grace Banda", "email": "grace@kte.mw"}])
     officer = db.query(User).filter_by(email="grace@kte.mw").one()
     token = passwords.issue_token(db, officer, "invite", None)
-    data = client.post("/api/v1/auth/reset-password", json={"token": token, "new_password": "NewPass123"}).json()
+    data = client.post("/api/v1/auth/reset-password", json={"token": token, "new_password": "NewPass12345"}).json()
     assert data["code_required"] is True and data["access_token"] is None
     done = client.post("/api/v1/auth/sign-in-code", json={"challenge": data["challenge"], "code": _latest_code(db, officer)})
     assert done.status_code == 200

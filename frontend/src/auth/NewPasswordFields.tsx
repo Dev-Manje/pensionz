@@ -1,12 +1,13 @@
 import TextField from "@mui/material/TextField";
 
-export const PASSWORD_RULE = "At least 8 characters, with a letter and a number.";
+export const PASSWORD_RULE = "At least 12 characters, with capital and small letters and a number. Avoid common words and your name.";
 
-// Same rule as the server (services/passwords.check_policy); returns why a
-// new password isn't acceptable yet, or null.
+// The server's rule (services/passwords.check_policy) as far as it can be told while typing; the server
+// also refuses common words and the person's name. Returns why a new password isn't acceptable yet, or null.
 export function newPasswordProblem(password: string, confirm: string): string | null {
-  if (password.length < 8) return "Use at least 8 characters";
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Include at least one letter and one number";
+  if (password.length < 12) return "Use at least 12 characters";
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password)) return "Include both capital and small letters";
+  if (!/\d/.test(password)) return "Include at least one number";
   if (confirm && confirm !== password) return "The two passwords don't match";
   return null;
 }

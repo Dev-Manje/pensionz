@@ -31,6 +31,7 @@ import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import PaymentsOutlinedIcon from "@mui/icons-material/PaymentsOutlined";
 import BadgeOutlinedIcon from "@mui/icons-material/BadgeOutlined";
 import ManageSearchIcon from "@mui/icons-material/ManageSearch";
+import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import { useAuth } from "../auth/AuthContext";
 import { RouteErrorBoundary } from "../components/RouteErrorBoundary";
 import { NotificationBell } from "../components/notifications/NotificationBell";
@@ -40,6 +41,7 @@ import { NotificationsPage } from "./notifications/NotificationsPage";
 import { StaffHome } from "./staff/StaffHome";
 import { ApprovalsPage } from "./staff/approvals/ApprovalsPage";
 import { UsersPage } from "./staff/admin/UsersPage";
+import { AuditPage } from "./staff/admin/AuditPage";
 import { FundsPage } from "./staff/funds/FundsPage";
 import { RegulatoryPage } from "./staff/regulatory/RegulatoryPage";
 import { SetupPage } from "./staff/setup/SetupPage";
@@ -88,6 +90,7 @@ const SECTIONS: Section[] = [
   { path: "regulatory", label: "Regulatory", icon: <GavelOutlinedIcon />, roles: STAFF_ROLES, element: <RegulatoryPage /> },
   { path: "setup", label: "Setup", icon: <SettingsOutlinedIcon />, roles: STAFF_ROLES, element: <SetupPage /> },
   { path: "users", label: "Users", icon: <PersonOutlineIcon />, roles: ["admin", "auditor"], element: <UsersPage /> },
+  { path: "audit", label: "Audit", icon: <HistoryOutlinedIcon />, roles: ["admin", "auditor"], element: <AuditPage /> },
 ];
 
 // Whether the signed-in roles may open a path: used after sign-in so a page left

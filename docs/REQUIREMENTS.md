@@ -294,8 +294,8 @@ IDs are stable; tasks in `TASKS.md` reference them.
 |---|---|---|
 | FR-SEC-001 | Role-based access plus row-level scoping (funds for staff, employer for HR users, self for members). | M |
 | FR-SEC-002 | Maker-checker on all money, member-data, bank-detail and configuration changes, and on changes to an existing user's roles, status or funds. Adding a new user, administrators included, is immediate and audited, without a checker (decided 2026-11-07). | M |
-| FR-SEC-003 | Full audit trail: who, what, when, before/after, IP; views of sensitive documents logged. | M |
-| FR-SEC-004 | Login with password policy, lockout, password reset; **MFA** for staff and for portal actions affecting money *(confirm OTP channel)*. | M |
+| FR-SEC-003 | Full audit trail: who, what, when, before/after, IP; views of sensitive documents logged. Administrators and auditors read it on the Audit screen. | M |
+| FR-SEC-004 | Login with password policy (at least 12 characters, capital and small letters, a number, no common words or the person's name; decided 2026-11-07), lockout, password reset; **MFA** for staff and for portal actions affecting money *(confirm OTP channel)*. | M |
 | FR-SEC-005 | Sensitive data (IDs, bank details, medical evidence) masked in lists, exports and messages. | M |
 
 ## 5. Non-functional requirements

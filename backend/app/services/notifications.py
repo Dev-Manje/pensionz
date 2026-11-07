@@ -102,6 +102,16 @@ def notify_password_changed(db: Session, user: User, how: str) -> None:
             entity_type="user", entity_id=user.id)
 
 
+def notify_admin_added(db: Session, admins: list[User], new_admin: User, added_by: User) -> None:
+    """Adding a user has no second approver, so every administrator hears about a new one straight away."""
+    who = f"{new_admin.full_name} ({new_admin.email})"
+    for admin in admins:
+        _notify(db, admin, "security.admin_added", "New administrator added",
+                f"{added_by.full_name or added_by.email} added {who} as an administrator. If you didn't expect this, check the Audit "
+                f"screen and contact {settings.brand_administrator} straight away.",
+                link="/audit", entity_type="user", entity_id=new_admin.id)
+
+
 # --- approvals ----------------------------------------------------------------
 
 def notify_approval_needed(db: Session, checkers: list[User], summary: str, request_id: uuid.UUID) -> None:

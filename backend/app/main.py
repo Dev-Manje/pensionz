@@ -5,10 +5,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.deps import client_ip
 from app.api.v1.router import api_router
 from app.core import storage
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.core.request_context import current_ip
 
 setup_logging()
 logger = logging.getLogger("app")
@@ -33,6 +35,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def remember_client_ip(request: Request, call_next):
+    token = current_ip.set(client_ip(request))
+    try:
+        return await call_next(request)
+    finally:
+        current_ip.reset(token)
 
 
 @app.exception_handler(Exception)

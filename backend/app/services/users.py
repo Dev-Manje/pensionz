@@ -55,6 +55,8 @@ def _create(db: Session, actor: User, *, email: str, full_name: str, phone: str 
     token = passwords.issue_token(db, user, "invite", actor.id)
     notifications.notify_invite(db, user, token, passwords.INVITE_DAYS)
     audit.record(db, actor.id, "user", user.id, "created", after=snapshot(db, user))
+    if UserRole.admin in roles:
+        notifications.notify_admin_added(db, notifications.users_with_roles(db, {UserRole.admin}, exclude={user.id}), user, actor)
     return user
 
 

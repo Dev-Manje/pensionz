@@ -31,11 +31,15 @@ export function DiffView({
   before,
   hide = [],
   format,
+  beforeLabel = "Now",
+  afterLabel = "After approval",
 }: {
   after: Values;
   before?: Values | null;
   hide?: string[];
   format?: (key: string, value: unknown) => string;
+  beforeLabel?: string;
+  afterLabel?: string;
 }) {
   const blank = (v: unknown) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
   const keys = Object.keys(after).filter(
@@ -47,8 +51,8 @@ export function DiffView({
       <TableHead>
         <TableRow>
           <TableCell>Field</TableCell>
-          {before && <TableCell>Now</TableCell>}
-          <TableCell>{before ? "After approval" : "Value"}</TableCell>
+          {before && <TableCell>{beforeLabel}</TableCell>}
+          <TableCell>{before ? afterLabel : "Value"}</TableCell>
         </TableRow>
       </TableHead>
       <TableBody>

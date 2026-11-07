@@ -63,7 +63,7 @@ def test_changing_password_signs_out_old_tokens(client, db):
     user = make_user(db, UserRole.finance)
     old = auth_headers(user)
     response = client.post("/api/v1/auth/change-password", headers=old,
-                           json={"current_password": PASSWORD, "new_password": "NewPassword9"})
+                           json={"current_password": PASSWORD, "new_password": "NewPassword987"})
     assert response.status_code == 200
     assert client.get("/api/v1/auth/me", headers=old).status_code == 401
     new = {"Authorization": f"Bearer {response.json()['access_token']}"}
