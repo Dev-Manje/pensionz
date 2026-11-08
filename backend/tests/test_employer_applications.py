@@ -135,6 +135,13 @@ def test_officer_problems_block_sending(client, db, fund, officer):
     assert any("below the statutory minimum of 10%" in p for p in saved["problems"])
 
 
+def test_due_day_can_be_the_last_day_of_the_month(client, db, fund, officer):
+    # 31 means the last day of the following month (28/29 Feb, 30 Apr ...); see arrears.due_date.
+    app = _create(client, officer, fund, contribution_day=31)
+    assert app["details"]["contribution_day"] == 31
+    assert client.post(PO, headers=auth_headers(officer), json=body(fund, contribution_day=32)).status_code == 422
+
+
 def test_only_granted_funds_and_own_applications(client, db, fund, officer, maker):
     other = make_fund(db, maker, fund_type="umbrella_dc")
     assert client.post(PO, headers=auth_headers(officer), json=body(other)).status_code == 404

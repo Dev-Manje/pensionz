@@ -190,8 +190,8 @@ function SchemeForm({ fund, scheme }: { fund: Fund; scheme: Scheme | null }) {
               onChange={(e) => set("contribution_day", e.target.value ? Number(e.target.value) : null)}
               required
               fullWidth
-              slotProps={{ htmlInput: { min: 1, max: 28 } }}
-              helperText={form.contribution_day ? `Due by the ${dueDayLabel(form.contribution_day)}` : "Day 1–28 of the month after the contributions month."}
+              slotProps={{ htmlInput: { min: 1, max: 31 } }}
+              helperText={form.contribution_day ? `Due by the ${dueDayLabel(form.contribution_day)}` : "Day 1–31 of the month after the contributions month; 31 means the last day."}
             />
             <TextField select label="Billing" value={form.billing_frequency} onChange={(e) => set("billing_frequency", e.target.value as BillingFrequency)} fullWidth>
               {(Object.keys(BILLING_FREQUENCY_LABELS) as BillingFrequency[]).map((b) => (

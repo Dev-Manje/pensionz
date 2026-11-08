@@ -25,7 +25,8 @@ class ApplicationDetailsIn(_Clean):
     contact_name: str | None = Field(default=None, max_length=200)
     contact_email: EmailStr | None = None
     contact_phone: str | None = Field(default=None, max_length=40)
-    contribution_day: int | None = Field(default=None, ge=1, le=28)
+    # Day of the following month contributions are due; 31 = the last day of the month.
+    contribution_day: int | None = Field(default=None, ge=1, le=31)
     billing_frequency: BillingFrequency = BillingFrequency.monthly
     # First month the employer will pay contributions for.
     join_date: date | None = None

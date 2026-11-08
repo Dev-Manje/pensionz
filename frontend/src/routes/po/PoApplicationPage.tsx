@@ -24,6 +24,7 @@ import { SALARY_BASIS_LABELS, type SalaryBasis } from "../../api/types";
 import type { ApplicationDetails, EmployerApplication, EmployerApplicationInput, ProposedCategory } from "../../api/employerApplications";
 import { formatDate, formatDateTime, formatPeriod } from "../../utils/date";
 import { APPLICATION_STATUS_TEXT, KYC_STATUS_TEXT } from "./poLabels";
+import { dueDayFromDate, dueDayLabel, firstDueDate, followingMonth, LAST_DAY } from "../staff/funds/schemes/schemeLabels";
 import type { KycStatus } from "../../api/types";
 
 const EMPTY_CATEGORY: ProposedCategory = { name: "", employee_rate: "5", employer_rate: "10", salary_basis: "basic", normal_retirement_age: 60 };
@@ -53,7 +54,13 @@ function ApplicationForm({ app, onSaved }: { app: EmployerApplication | null; on
   const save = useSaveApplication();
   const feedback = useFeedback();
   const [fundId, setFundId] = useState(app?.fund_id ?? "");
-  const [details, setDetails] = useState<ApplicationDetails>(app?.details ?? { name: "", billing_frequency: "monthly" });
+  // Contributions are due by the last day of the following month unless the officer picks another date.
+  const [details, setDetails] = useState<ApplicationDetails>(() => {
+    const d = app?.details ?? { name: "", billing_frequency: "monthly" };
+    return { ...d, contribution_day: d.contribution_day ?? LAST_DAY };
+  });
+  // The day picked for the first contribution month; only its month is kept (join_date is the 1st).
+  const [startPick, setStartPick] = useState(details.join_date ?? "");
   const [cats, setCats] = useState<ProposedCategory[]>(app?.categories.length ? app.categories : [{ ...EMPTY_CATEGORY, name: "Staff" }]);
   const [error, setError] = useState<string | null>(null);
   const busy = create.isPending || save.isPending;
@@ -121,18 +128,34 @@ function ApplicationForm({ app, onSaved }: { app: EmployerApplication | null; on
         <FormGrid>
           <Field
             label="First contribution month"
-            type="month"
-            value={details.join_date?.slice(0, 7)}
-            onChange={(v) => setDetails((d) => ({ ...d, join_date: v ? `${v}-01` : null }))}
+            type="date"
+            value={startPick}
+            onChange={(v) => {
+              setStartPick(v);
+              setDetails((d) => ({ ...d, join_date: v ? `${v.slice(0, 7)}-01` : null }));
+            }}
+            helperText={
+              details.join_date
+                ? `Contributions start with ${formatPeriod(details.join_date)}.`
+                : "Pick any day in the first month the employer pays contributions for."
+            }
             slotProps={{ inputLabel: { shrink: true } }}
           />
           <Field
-            label="Due day of the following month"
-            type="number"
-            value={details.contribution_day}
-            onChange={set("contribution_day")}
-            helperText="1 to 28 — e.g. 14 means each month's contributions are paid by the 14th of the next month."
-            slotProps={{ htmlInput: { min: 1, max: 28 } }}
+            label="First due date"
+            type="date"
+            value={details.join_date ? firstDueDate(details.join_date, details.contribution_day ?? LAST_DAY) : ""}
+            onChange={(v) => setDetails((d) => ({ ...d, contribution_day: v ? dueDayFromDate(v) : LAST_DAY }))}
+            disabled={!details.join_date}
+            helperText={
+              details.join_date
+                ? `Then due by the ${dueDayLabel(details.contribution_day ?? LAST_DAY)}, every month.`
+                : "Pick the first contribution month first."
+            }
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: details.join_date ? { min: followingMonth(details.join_date).first, max: followingMonth(details.join_date).last } : {},
+            }}
           />
         </FormGrid>
       </FormSection>
@@ -214,7 +237,7 @@ function Summary({ app }: { app: EmployerApplication }) {
           <DetailField key={k} label={label}>{app.details[k] as string}</DetailField>
         ))}
         <DetailField label="First contribution month">{formatPeriod(app.details.join_date)}</DetailField>
-        <DetailField label="Due day">{app.details.contribution_day ? `${app.details.contribution_day} of the following month` : null}</DetailField>
+        <DetailField label="Due day">{app.details.contribution_day ? dueDayLabel(app.details.contribution_day) : null}</DetailField>
       </DetailSection>
       <Paper sx={{ p: { xs: 2, sm: 3 } }}>
         <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600, mb: 1.5 }}>

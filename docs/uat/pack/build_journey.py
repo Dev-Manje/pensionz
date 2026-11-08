@@ -80,10 +80,11 @@ SCENARIO_1 = [
          steps=["My schemes → Apply for an employer. Choose the fund.",
                 "Organisation name Kapiri Grain Millers Ltd, registration number COY-UAT-001, TPIN 20000111, address Plot 5, Kanengo, town Lilongwe, phone 01700100, "
                 "email info@kapiri.example, contact person Tamanda Banda.",
-                "First contribution month October 2026, due day 14.",
+                "First contribution month: pick any day in October 2026. First due date: note that it fills in 30/11/2026, then change it to 14/11/2026.",
                 "Category: name All staff, employee 5%, employer 10%, salary basis basic, normal retirement age 60.",
                 "Save and continue."],
          expect=["The fund list offers only the fund the officer was invited to (UMB01).",
+                 "Both dates use a calendar. After the month is picked, the help text says contributions start with Oct 2026, the first due date defaults to the last day of November and can only be a November date; after the change it says due by the 14th of the following month, every month.",
                  "The application is saved and asks for the organisation KYC. Send to your pension administrator isn't available yet."]),
     dict(id="1.4", title="Officer completes the KYC and sends the application", login=OFFICER,
          steps=["Start organisation KYC. The organisation name, registration number and TPIN are already filled in.",

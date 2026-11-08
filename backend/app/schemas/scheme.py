@@ -28,7 +28,8 @@ class SchemeIn(_Clean):
     tpin: str | None = Field(default=None, max_length=30)
     join_date: date | None = None
     exit_date: date | None = None
-    contribution_day: int = Field(ge=1, le=28)
+    # Day of the following month contributions are due; 31 = the last day of the month.
+    contribution_day: int = Field(ge=1, le=31)
     billing_frequency: BillingFrequency = BillingFrequency.monthly
     address_line1: str | None = Field(default=None, max_length=120)
     address_line2: str | None = Field(default=None, max_length=120)

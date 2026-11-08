@@ -80,7 +80,7 @@ def test_code_unique_within_fund_but_reusable_in_another(client, db, fund, maker
 
 def test_validation(client, db, fund, maker):
     post = lambda **kw: client.post(f"/api/v1/funds/{fund.id}/schemes", headers=auth_headers(maker), json=body(**kw))  # noqa: E731
-    assert post(contribution_day=31).status_code == 422  # must exist in every month
+    assert post(contribution_day=32).status_code == 422  # 31 is the most: the last day of every month
     assert post(status="exited").status_code == 422  # exited needs an exit date
     assert post(join_date="2026-05-01", exit_date="2026-01-01").status_code == 422
 

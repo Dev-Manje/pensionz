@@ -133,9 +133,9 @@ SCENARIOS = [
         "tests": [
             dict(id="S04-01", title="Officer applies for the employer", login="tamanda.banda@", priority="Critical", refs="FR-PRT-001, FR-ONB",
                  steps=["My schemes → Apply for an employer. Fund UAT01; organisation Kapiri Grain Millers Ltd with registration number, TPIN, address, phone, email; contact person.",
-                        "First contribution month [H1], due day 14. Category \"All staff\": employee 5%, employer 10%, basic salary, retirement age 60.",
+                        "First contribution month: pick any day in [H1]; First due date: change the default (last day of the next month) to the 14th. Category \"All staff\": employee 5%, employer 10%, basic salary, retirement age 60.",
                         "Save and continue."],
-                 expect=["The application is saved; the page asks for the organisation KYC next."]),
+                 expect=["Both dates use a calendar; the due date defaults to the last day of the month after [H1] and accepts only that month.", "The application is saved; the page asks for the organisation KYC next."]),
             dict(id="S04-02", title="Officer completes and submits the organisation KYC", login="tamanda.banda@", priority="Critical", refs="FR-ONB-001…",
                  steps=["Start organisation KYC. Fill every step: private limited company, one Malawian director (not a PEP), one signatory, bank details.",
                         "Upload the sample documents from docs/uat/sample-files (certificate of incorporation, utility bill, articles, director ID, bank statements, bank letter).",

@@ -30,6 +30,7 @@ import { SALARY_BASIS_LABELS, type SalaryBasis } from "../../../api/types";
 import type { EmployerApplication, FinalCategory, FinalTermsInput } from "../../../api/employerApplications";
 import { formatDate, formatDateTime, formatPeriod } from "../../../utils/date";
 import { APPLICATION_STAFF_TEXT } from "./onboardingLabels";
+import { dueDayLabel } from "../funds/schemes/schemeLabels";
 
 function NoteDialog({ title, label, confirm, onSend, onClose }: { title: string; label: string; confirm: string; onSend: (note: string) => Promise<void>; onClose: () => void }) {
   const [note, setNote] = useState("");
@@ -249,7 +250,7 @@ export function ApplicationReviewPage() {
         <DetailField label="Email">{d.email}</DetailField>
         <DetailField label="Contact">{[d.contact_name, d.contact_email, d.contact_phone].filter(Boolean).join(" · ")}</DetailField>
         <DetailField label="First contribution month">{formatPeriod(d.join_date)}</DetailField>
-        <DetailField label="Due day">{d.contribution_day ? `${d.contribution_day} of the following month` : null}</DetailField>
+        <DetailField label="Due day">{d.contribution_day ? dueDayLabel(d.contribution_day) : null}</DetailField>
         <DetailField label="Sent">{formatDateTime(app.submitted_at)}</DetailField>
       </DetailSection>
 
