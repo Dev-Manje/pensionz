@@ -32,7 +32,7 @@ spec = importlib.util.spec_from_file_location("cases", HERE / "cases.py")
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
 
-VERSION = "1.1"
+VERSION = "1.2"
 ISSUED = date.today()
 TEAL = RGBColor(0x0B, 0x5C, 0x68)
 TEAL_HEX = "0B5C68"
@@ -644,7 +644,7 @@ def build_excel(path):
     for col in ("L", "O", "Q"):
         for k, fill in colors.items():
             tc.conditional_formatting.add(f"{col}{first}:{col}{last}",
-                                          CellIsRule(operator="equal", formula=[f'"{k}"'], fill=PatternFill("solid", fgColor=fill)))
+                                          CellIsRule(operator="equal", formula=[f'"{k}"'], fill=PatternFill("solid", bgColor=fill)))
     tc.cell(row=2, column=10).comment = Comment("Example: Tester 'G. Phiri', Date 12/11/2026, Result Fail, Remarks 'Fee shows 2,600.00', Defect ID UAT-002.", "UAT")
 
     # ---- Defects
@@ -765,7 +765,7 @@ def build_excel(path):
     db.cell(row=verdict, column=1).font = F(bold=True)
     db.cell(row=verdict, column=2).font = F(bold=True)
     db.cell(row=verdict + 1, column=1, value=ACCEPTANCE[5] + " (checked on the Sign-off sheet)").font = F(italic=True, color="606B70")
-    green, red = PatternFill("solid", fgColor="C6EFCE"), PatternFill("solid", fgColor="FFC7CE")
+    green, red = PatternFill("solid", bgColor="C6EFCE"), PatternFill("solid", bgColor="FFC7CE")
     rng = f"B{a0 + 1}:B{verdict}"
     db.conditional_formatting.add(rng, FormulaRule(formula=[f'OR(B{a0 + 1}="Met",B{a0 + 1}="READY FOR SIGN-OFF")'], fill=green))
     db.conditional_formatting.add(rng, FormulaRule(formula=[f'OR(B{a0 + 1}="Not met",B{a0 + 1}="NOT READY")'], fill=red))
