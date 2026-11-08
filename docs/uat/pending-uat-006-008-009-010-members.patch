@@ -1,0 +1,1283 @@
+diff --git a/backend/app/api/v1/po_members.py b/backend/app/api/v1/po_members.py
+index c200f82..5ae173e 100644
+--- a/backend/app/api/v1/po_members.py
++++ b/backend/app/api/v1/po_members.py
+@@ -1,6 +1,7 @@
+ """Principal officer portal — members: the employer's member list (HR-level facts only),
+-new-member applications and the bulk upload, salary changes and exit notices; each is a
+-request a member checker approves, listed back under Requests (FR-PRT-001, FR-PRT-005)."""
++new members and the bulk upload (added at once, no checker — UAT 2026-11-08), salary changes
++and exit notices (requests a member checker approves, listed back under Requests)
++(FR-PRT-001, FR-PRT-005)."""
+ import uuid
+ 
+ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+@@ -13,7 +14,7 @@ from app.models.fund import Fund
+ from app.models.identity import User, UserRole
+ from app.schemas.member import SalaryIn
+ from app.schemas.portal import (
+-    ExitNoticeIn, NewMemberIn, PortalCategoryOut, PortalMemberDetailOut, PortalMemberOut, PortalRequestOut,
++    ExitNoticeIn, NewMemberIn, PortalCategoryOut, PortalMemberDetailOut, PortalMemberOut, PortalNewMemberOut, PortalRequestOut,
+ )
+ from app.services import portal, portal_members, receipts
+ from app.services.io import member_forms, member_import
+@@ -42,13 +43,13 @@ def member(member_id: uuid.UUID, db: Session = Depends(get_db), user: User = Dep
+     return portal_members.member_detail(db, portal_members.require_member(db, user, member_id), receipts.today())
+ 
+ 
+-@router.post("/schemes/{scheme_id}/members", response_model=PortalRequestOut, status_code=status.HTTP_202_ACCEPTED)
++@router.post("/schemes/{scheme_id}/members", response_model=PortalNewMemberOut, status_code=status.HTTP_201_CREATED)
+ def new_member(scheme_id: uuid.UUID, payload: NewMemberIn, db: Session = Depends(get_db), user: User = Depends(officer_only)) -> dict:
+-    """A new-member application; the member is created when a member checker approves it."""
++    """Adds the member at once (no checker); refused with 409 if they look like a member already on record."""
+     scheme = portal.require_officer_scheme(db, user, scheme_id)
+     data = payload.model_dump(exclude={"basic_salary"})
+-    request = portal_members.new_member(db, user, scheme, data, payload.basic_salary)
+-    return portal_members.request_row(db, request)
++    member = portal_members.new_member(db, user, scheme, data, payload.basic_salary)
++    return {"id": member.id, "account_code": member.account_code, "full_name": member.full_name}
+ 
+ 
+ @router.post("/members/{member_id}/salary", response_model=PortalRequestOut, status_code=status.HTTP_202_ACCEPTED)
+@@ -96,9 +97,10 @@ def application_form(scheme_id: uuid.UUID, db: Session = Depends(get_db), user:
+ 
+ @router.post("/schemes/{scheme_id}/members/imports", response_model=ImportOut, status_code=status.HTTP_201_CREATED)
+ async def upload(scheme_id: uuid.UUID, file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(officer_only)) -> ImportOut:
+-    """Checks a filled template row by row; nothing is created until the valid rows are sent and approved."""
++    """Checks a filled template row by row (a possible duplicate is a row error); nothing is created until the officer imports."""
+     scheme = portal.require_officer_scheme(db, user, scheme_id)
+-    batch = member_import.upload(db, user, db.get(Fund, scheme.fund_id), scheme.id, file.filename or "upload.xlsx", await file.read())
++    batch = member_import.upload(db, user, db.get(Fund, scheme.fund_id), scheme.id, file.filename or "upload.xlsx", await file.read(),
++                                 block_duplicates=True)
+     return import_out(db, user, batch)
+ 
+ 
+@@ -114,10 +116,10 @@ def import_errors(import_id: uuid.UUID, db: Session = Depends(get_db), user: Use
+                     headers={"Content-Disposition": 'attachment; filename="member-upload-errors.xlsx"'})
+ 
+ 
+-@router.post("/member-imports/{import_id}/submit", response_model=PortalRequestOut, status_code=status.HTTP_202_ACCEPTED)
+-def submit_import(import_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(officer_only)) -> dict:
+-    """Sends the valid rows to a member checker."""
++@router.post("/member-imports/{import_id}/submit", response_model=ImportOut)
++def submit_import(import_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(officer_only)) -> ImportOut:
++    """Imports the valid rows at once (no checker)."""
+     batch = portal_members.require_import(db, user, import_id)
+     if batch.uploaded_by_user_id != user.id:
+-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the officer who uploaded the file can send it")
+-    return portal_members.request_row(db, portal_members.submit_import(db, user, batch))
++        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the officer who uploaded the file can import it")
++    return import_out(db, user, portal_members.submit_import(db, user, batch))
+diff --git a/backend/app/jobs/employer_reminders.py b/backend/app/jobs/employer_reminders.py
+index 5d156bc..057a704 100644
+--- a/backend/app/jobs/employer_reminders.py
++++ b/backend/app/jobs/employer_reminders.py
+@@ -25,7 +25,7 @@ def _officers(db: Session, scheme: Scheme) -> list:
+ 
+ 
+ def _when(days: int, due: date) -> str:
+-    return "today" if days == 0 else f"by {due.day} {due:%B} (in {days} day{'s' if days != 1 else ''})"
++    return "today" if days == 0 else f"by {due:%d/%m/%Y} (in {days} day{'s' if days != 1 else ''})"
+ 
+ 
+ MISSING = {"not_started": "send the schedule and pay", "payment_only": "send the schedule", "draft": "finish and send the schedule"}
+diff --git a/backend/app/schemas/portal.py b/backend/app/schemas/portal.py
+index e9cf5c8..59cb8ef 100644
+--- a/backend/app/schemas/portal.py
++++ b/backend/app/schemas/portal.py
+@@ -232,6 +232,12 @@ class PortalMemberOut(BaseModel):
+     has_pending_request: bool
+ 
+ 
++class PortalNewMemberOut(BaseModel):
++    id: uuid.UUID
++    account_code: str
++    full_name: str
++
++
+ class PortalRequestOut(BaseModel):
+     id: uuid.UUID
+     kind: str
+diff --git a/backend/app/services/bonus.py b/backend/app/services/bonus.py
+index 8143335..7c12945 100644
+--- a/backend/app/services/bonus.py
++++ b/backend/app/services/bonus.py
+@@ -99,7 +99,7 @@ def propose_declaration(db: Session, maker: User, fund: Fund, *, kind: BonusKind
+     request = approvals.submit(
+         db, maker, "bonus_declaration", entity_type="bonus_declaration", entity_id=None,
+         summary=f"{kind.value.capitalize()} bonus {rate.normalize():f}% a year for {fund.code}, "
+-                f"{period_start:%d %b %Y} – {period_end:%d %b %Y}",
++                f"{period_start:%d/%m/%Y} – {period_end:%d/%m/%Y}",
+         payload={"kind": kind.value, "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
+                  "rate": f"{rate:f}", "components": comps, "resolution": resolution, "notes": notes},
+         fund_id=fund.id,
+@@ -327,7 +327,7 @@ def submit_run(db: Session, maker: User, run: BonusRun) -> ApprovalRequest:
+         summary=f"Post {run.kind.value} bonus {run.reference} for {fund.code} ({declaration.reference}, "
+                 f"{declaration.rate.normalize():f}% a year): {run.member_count} members",
+         payload={"reference": run.reference, "declaration": declaration.reference, "rate": f"{declaration.rate.normalize():f}% a year",
+-                 "period": f"{declaration.period_start:%d %b %Y} – {declaration.period_end:%d %b %Y}",
++                 "period": f"{declaration.period_start:%d/%m/%Y} – {declaration.period_end:%d/%m/%Y}",
+                  "members": run.member_count, "bonus_credited": f"{run.total_credit:,.2f}", "bonus_reversed": f"{run.total_debit:,.2f}",
+                  "posting_date": run.posting_date.isoformat()},
+         fund_id=run.fund_id,
+@@ -353,7 +353,7 @@ def _post_run(db: Session, request: ApprovalRequest, checker: User) -> None:
+     postings = [ledger.MemberPosting(
+         members[l.member_id], BONUS if l.amount > 0 else BONUS_REVERSAL, l.component, abs(l.amount), reference=run.reference,
+         description=f"{run.kind.value.capitalize()} bonus {declaration.rate.normalize():f}% p.a. "
+-                    f"{declaration.period_start:%d %b %Y} – {l.to_date:%d %b %Y}",
++                    f"{declaration.period_start:%d/%m/%Y} – {l.to_date:%d/%m/%Y}",
+         contribution_month=tag,
+     ) for l in posted_lines]
+     entry, rows = ledger.post_member_transactions(
+diff --git a/backend/app/services/categories.py b/backend/app/services/categories.py
+index e1ac5ea..a48e261 100644
+--- a/backend/app/services/categories.py
++++ b/backend/app/services/categories.py
+@@ -124,7 +124,7 @@ def validate_terms(db: Session, fund: Fund, t: TermsIn) -> dict:
+             minimum = config_resolver.regulatory(db, key, on)
+             if minimum is not None and rate_type == RateType.percent and rate < minimum:
+                 raise HTTPException(status.HTTP_400_BAD_REQUEST,
+-                                    f"The {label} rate can't be below the statutory minimum of {_num(minimum)}% in force on {on.day} {on:%b %Y}")
++                                    f"The {label} rate can't be below the statutory minimum of {_num(minimum)}% in force on {on:%d/%m/%Y}")
+     else:
+         if not t.accrual_denominator or not t.final_salary_months:
+             raise HTTPException(status.HTTP_400_BAD_REQUEST, "A defined benefit category needs its accrual rate and final-salary averaging period")
+@@ -133,7 +133,7 @@ def validate_terms(db: Session, fund: Fund, t: TermsIn) -> dict:
+     low, high = (config_resolver.regulatory(db, "min_retirement_age", on), config_resolver.regulatory(db, "max_retirement_age", on))
+     if (low is not None and t.normal_retirement_age < low) or (high is not None and t.normal_retirement_age > high):
+         raise HTTPException(status.HTTP_400_BAD_REQUEST,
+-                            f"Normal retirement age must be between {int(low or 0)} and {int(high or 99)} on {on.day} {on:%b %Y}")
++                            f"Normal retirement age must be between {int(low or 0)} and {int(high or 99)} on {on:%d/%m/%Y}")
+     data = t.model_dump(mode="json")
+     if design == BenefitDesign.db:
+         data["employer_rate_type"] = RateType.percent.value
+@@ -155,7 +155,7 @@ def categories_below(db: Session, key: str, value: Decimal, as_of: date) -> list
+             rate_type, rate = getattr(t, field[0]), getattr(t, field[1])
+             if t.design == BenefitDesign.dc and rate_type == RateType.percent and rate is not None and rate < value:
+                 scheme = db.get(Scheme, category.scheme_id)
+-                found.append(f"{scheme.code}/{category.code} ({_num(rate)}% from {t.effective_from.day} {t.effective_from:%b %Y})")
++                found.append(f"{scheme.code}/{category.code} ({_num(rate)}% from {t.effective_from:%d/%m/%Y})")
+                 break
+     return found
+ 
+@@ -185,7 +185,7 @@ def propose_new(db: Session, maker: User, scheme: Scheme, code: str, name: str,
+     terms = validate_terms(db, fund, t)
+     request = approvals.submit(
+         db, maker, KIND, entity_type="benefit_category", entity_id=None,
+-        summary=f"New category {scheme.code}/{code} — {name}, from {t.effective_from.day} {t.effective_from:%b %Y}",
++        summary=f"New category {scheme.code}/{code} — {name}, from {t.effective_from:%d/%m/%Y}",
+         payload={"action": "create", "code": code, "name": name, **readable(db, terms),
+                  "_scheme_id": str(scheme.id), "_terms": terms},
+         fund_id=fund.id,
+@@ -205,7 +205,7 @@ def propose_change(db: Session, maker: User, category: BenefitCategory, name: st
+     if t is not None:
+         if latest is not None and t.effective_from <= latest.effective_from:
+             raise HTTPException(status.HTTP_400_BAD_REQUEST,
+-                                f"New terms must start after the latest ones ({latest.effective_from.day} {latest.effective_from:%b %Y})")
++                                f"New terms must start after the latest ones ({latest.effective_from:%d/%m/%Y})")
+         terms = validate_terms(db, fund, t)
+         in_force = config_resolver.category_terms(db, category.id, t.effective_from)
+         payload.update(readable(db, terms))
+@@ -215,7 +215,7 @@ def propose_change(db: Session, maker: User, category: BenefitCategory, name: st
+         changed.append("terms")
+     if not changed:
+         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing has changed")
+-    when = f" from {t.effective_from.day} {t.effective_from:%b %Y}" if t else ""
++    when = f" from {t.effective_from:%d/%m/%Y}" if t else ""
+     request = approvals.submit(
+         db, maker, KIND, entity_type="benefit_category", entity_id=category.id,
+         summary=f"Change category {scheme.code}/{category.code}: {', '.join(changed)}{when}",
+diff --git a/backend/app/services/fee_rules.py b/backend/app/services/fee_rules.py
+index 98f1507..b46c8e9 100644
+--- a/backend/app/services/fee_rules.py
++++ b/backend/app/services/fee_rules.py
+@@ -54,7 +54,7 @@ def _validate(db: Session, fund: Fund, values: dict, existing: FeeRule | None) -
+         if other.effective_from < end and start < (other.effective_to or date.max):
+             raise HTTPException(status.HTTP_409_CONFLICT,
+                                 f"Fee rule {other.code} already covers this fee for the same {'employer' if scheme_id else 'fund'} "
+-                                f"from {other.effective_from.day} {other.effective_from:%b %Y} — end it first")
++                                f"from {other.effective_from:%d/%m/%Y} — end it first")
+ 
+ 
+ RULES = FundConfig(
+diff --git a/backend/app/services/io/employer_statements.py b/backend/app/services/io/employer_statements.py
+index 2f4c6fe..1827cd3 100644
+--- a/backend/app/services/io/employer_statements.py
++++ b/backend/app/services/io/employer_statements.py
+@@ -77,7 +77,7 @@ def _grid(header: list[str], rows: list[list[str]], widths: list[float], right:
+ 
+ def _footer(fund: Fund, printed: date) -> list:
+     return [Spacer(1, 14), Paragraph(f"Computer-generated by {settings.brand_name} on behalf of {fund.name}; no signature is required. "
+-                                     f"Printed {printed:%d %B %Y}.", SMALL)]
++                                     f"Printed {printed:%d/%m/%Y}.", SMALL)]
+ 
+ 
+ def _build(story: list, title: str) -> bytes:
+@@ -205,7 +205,7 @@ def invoice(db: Session, scheme: Scheme, month: date, printed: date) -> bytes:
+     story = _letterhead(fund, scheme, "Contribution invoice", f"contributions for {periods.label(month)}")
+     story += [_facts([
+         ("Amount due", f"<b>{_money(total)}</b>"),
+-        ("Due by", f"{due:%d %B %Y}"),
++        ("Due by", f"{due:%d/%m/%Y}"),
+         ("Pay into", f"{account[1].name} · {account[0].account_name} · account {account[0].account_number}" if account else
+          "Ask us for the fund's bank account"),
+         ("Payment reference", f"<b>{reference}</b>"),
+@@ -246,7 +246,7 @@ def arrears_statement(db: Session, scheme: Scheme, as_at: date) -> bytes:
+     result = arrears.scheme_arrears(db, scheme, as_at)
+     overdue = [m for m in result.months if m.arrears > 0 and m.days_overdue > 0]
+     upcoming = [m for m in result.months if m.arrears > 0 and m.days_overdue == 0]
+-    story = _letterhead(fund, scheme, "Arrears statement", f"as at {as_at:%d %B %Y}")
++    story = _letterhead(fund, scheme, "Arrears statement", f"as at {as_at:%d/%m/%Y}")
+     story += [_facts([
+         ("Overdue contributions", f"<b>{_money(result.total_arrears)}</b>"),
+         ("Months overdue", str(len(overdue))),
+@@ -257,13 +257,13 @@ def arrears_statement(db: Session, scheme: Scheme, as_at: date) -> bytes:
+     else:
+         story.append(_grid(
+             ["Month", "Due by", "Expected", "Paid", "Owing", "Days overdue", "Interest"],
+-            [[periods.label(m.month), f"{m.due_date:%d %b %Y}", _amt(m.expected), _amt(m.paid), _amt(m.arrears), str(m.days_overdue),
++            [[periods.label(m.month), f"{m.due_date:%d/%m/%Y}", _amt(m.expected), _amt(m.paid), _amt(m.arrears), str(m.days_overdue),
+               _amt(m.interest)] for m in overdue],
+             [0.13, 0.14, 0.15, 0.14, 0.15, 0.13, 0.16], {2, 3, 4, 5, 6},
+             ["Total", "", "", "", _amt(result.total_arrears), "", _amt(result.total_interest)],
+         ))
+     for m in upcoming:
+-        story.append(Paragraph(f"Not due yet: {periods.label(m.month)} — {_money(m.arrears)} still to pay by {m.due_date:%d %B %Y}.", SMALL))
++        story.append(Paragraph(f"Not due yet: {periods.label(m.month)} — {_money(m.arrears)} still to pay by {m.due_date:%d/%m/%Y}.", SMALL))
+     buckets: dict[str, Decimal] = defaultdict(lambda: ZERO)
+     for m in overdue:
+         buckets[m.bucket] += m.arrears
+diff --git a/backend/app/services/io/member_documents.py b/backend/app/services/io/member_documents.py
+index 9d69195..6566df3 100644
+--- a/backend/app/services/io/member_documents.py
++++ b/backend/app/services/io/member_documents.py
+@@ -35,7 +35,7 @@ def _details(db: Session, member: Member, extra: list[tuple[str, str]] | None =
+     scheme = db.get(Scheme, member.scheme_id) if member.scheme_id else None
+     rows = [("Name", member.full_name), ("Member no.", member.account_code),
+             ("Employer", f"{scheme.name}" if scheme else "—"), ("Employee no.", member.employee_no or "—"),
+-            ("Date of birth", f"{member.date_of_birth:%d %B %Y}"), ("Date joined", f"{member.date_joined_fund:%d %B %Y}")]
++            ("Date of birth", f"{member.date_of_birth:%d/%m/%Y}"), ("Date joined", f"{member.date_joined_fund:%d/%m/%Y}")]
+     rows += extra or []
+     pairs = [rows[i:i + 2] for i in range(0, len(rows), 2)]
+     data = []
+@@ -62,7 +62,7 @@ def _account_table(title: str, lines: list[tuple[str, Decimal]], total: Decimal)
+ 
+ def _benefit_story(db: Session, s: ms.BenefitStatement, printed: date) -> list:
+     fund = db.get(Fund, s.member.fund_id)
+-    story = _head(db, s.member, "Member Benefit Statement", f"As at {s.as_at:%d %B %Y}")
++    story = _head(db, s.member, "Member Benefit Statement", f"As at {s.as_at:%d/%m/%Y}")
+     story += [_details(db, s.member), Spacer(1, 10),
+               _account_table("Employee account", s.employee_lines, s.employee_total), Spacer(1, 8),
+               _account_table("Employer account", s.employer_lines, s.employer_total), Spacer(1, 10)]
+@@ -88,13 +88,13 @@ def bulk_benefit_statements_pdf(db: Session, members: list[Member], as_at: date,
+         if i:
+             story.append(PageBreak())
+         story += _benefit_story(db, ms.benefit_statement(db, member, as_at), printed)
+-    return _build(story, f"Benefit statements as at {as_at:%d %b %Y}")
++    return _build(story, f"Benefit statements as at {as_at:%d/%m/%Y}")
+ 
+ 
+ def client_statement_pdf(db: Session, member: Member, start: date, end: date, printed: date) -> bytes:
+     s = ms.client_statement(db, member, start, end)
+     fund = db.get(Fund, member.fund_id)
+-    story = _head(db, member, "Client Statement", f"{start:%d %B %Y} to {end:%d %B %Y} · statement date {printed:%d %B %Y}")
++    story = _head(db, member, "Client Statement", f"{start:%d/%m/%Y} to {end:%d/%m/%Y} · statement date {printed:%d/%m/%Y}")
+     address = member.postal_address or member.physical_address
+     story += [_details(db, member, [("Address", address)] if address else None), Spacer(1, 8)]
+     rows = [[f"{start:%d/%m/%Y}", "Balance brought forward", "", "", "", "", _amt(s.opening)]]
+@@ -112,7 +112,7 @@ def client_statement_pdf(db: Session, member: Member, start: date, end: date, pr
+ def transaction_trail_pdf(db: Session, member: Member, start: date, end: date, printed: date) -> bytes:
+     t = ms.transaction_trail(db, member, start, end)
+     fund = db.get(Fund, member.fund_id)
+-    story = _head(db, member, "Transaction Trail", f"{start:%d %B %Y} to {end:%d %B %Y}") + [_details(db, member), Spacer(1, 8)]
++    story = _head(db, member, "Transaction Trail", f"{start:%d/%m/%Y} to {end:%d/%m/%Y}") + [_details(db, member), Spacer(1, 8)]
+     rows = [[f"{l.transaction_date:%d/%m/%Y}", l.transaction, l.reference or "", l.description, COMPONENT_NAMES[l.component.value],
+              _amt(l.debit) if l.debit else "", _amt(l.credit) if l.credit else ""] for l in t.lines]
+     debit, credit = sum((v[0] for v in t.totals.values()), Decimal("0")), sum((v[1] for v in t.totals.values()), Decimal("0"))
+diff --git a/backend/app/services/io/member_import.py b/backend/app/services/io/member_import.py
+index 77b1c03..7fdfbfe 100644
+--- a/backend/app/services/io/member_import.py
++++ b/backend/app/services/io/member_import.py
+@@ -337,7 +337,8 @@ def _pydantic_errors(e: ValidationError) -> list[str]:
+     return out
+ 
+ 
+-def check_rows(db: Session, fund: Fund, scheme: Scheme, rows: list[tuple[int, dict]]) -> list[dict]:
++def check_rows(db: Session, fund: Fund, scheme: Scheme, rows: list[tuple[int, dict]], *, block_duplicates: bool = False) -> list[dict]:
++    """`block_duplicates`: a possible duplicate is an error, not a warning (uploads imported without a checker)."""
+     look = _Lookups(db, scheme)
+     out, seen_ids, seen_people = [], {}, {}
+     for n, raw in rows:
+@@ -371,7 +372,10 @@ def check_rows(db: Session, fund: Fund, scheme: Scheme, rows: list[tuple[int, di
+             if not errors:
+                 dups = members.find_duplicates(db, id_number=data.id_number, first_name=data.first_name, last_name=data.last_name,
+                                                date_of_birth=data.date_of_birth)
+-                warnings += members._duplicate_lines(dups)
++                if dups and block_duplicates:
++                    errors.append("Looks like a member already on record: " + "; ".join(members._duplicate_lines(dups)))
++                else:
++                    warnings += members._duplicate_lines(dups)
+         out.append({"row": n, "raw": audit._jsonable({k: _text(v) if not isinstance(v, (date, datetime)) else v for k, v in raw.items()}),
+                     "values": audit._jsonable({**data.model_dump(), **extras}) if data is not None and not errors else None,
+                     "errors": errors, "warnings": warnings, "member_id": None})
+@@ -381,11 +385,12 @@ def check_rows(db: Session, fund: Fund, scheme: Scheme, rows: list[tuple[int, di
+ # ---- batches
+ 
+ 
+-def upload(db: Session, user: User, fund: Fund, scheme_id: uuid.UUID, filename: str, content: bytes) -> MemberImport:
++def upload(db: Session, user: User, fund: Fund, scheme_id: uuid.UUID, filename: str, content: bytes, *,
++           block_duplicates: bool = False) -> MemberImport:
+     if fund.fund_type in members.NO_EMPLOYER_FUNDS:
+         raise _bad("Bulk upload is for employer funds; add personal pension holders one at a time from their KYC")
+     scheme = _scheme_in_fund(db, scheme_id, fund)
+-    rows = check_rows(db, fund, scheme, _read_rows(filename, content))
++    rows = check_rows(db, fund, scheme, _read_rows(filename, content), block_duplicates=block_duplicates)
+     # A fresh upload for the same employer replaces an earlier one that was never submitted.
+     for old in db.execute(select(MemberImport).where(MemberImport.scheme_id == scheme.id, MemberImport.status == ImportStatus.validated,
+                                                      MemberImport.uploaded_by_user_id == user.id)).scalars():
+@@ -462,8 +467,27 @@ def cancel(db: Session, user: User, batch: MemberImport) -> MemberImport:
+     return batch
+ 
+ 
++def import_now(db: Session, user: User, batch: MemberImport) -> MemberImport:
++    """Imports the valid rows at once, without a checker — principal officers (decided 2026-11-08, UAT)."""
++    if batch.status != ImportStatus.validated:
++        raise HTTPException(status.HTTP_409_CONFLICT, "This upload has already been imported or withdrawn")
++    if batch.uploaded_by_user_id != user.id:
++        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the person who uploaded the file can import it")
++    if not any(not r["errors"] for r in batch.rows):
++        raise _bad("No rows can be imported — fix the errors and upload the file again")
++    batch = db.execute(select(MemberImport).where(MemberImport.id == batch.id).with_for_update()).scalar_one()
++    _import_rows(db, batch, user, None)
++    db.commit()
++    db.refresh(batch)
++    return batch
++
++
+ def _apply(db: Session, request: ApprovalRequest, checker: User) -> None:
+     batch = db.execute(select(MemberImport).where(MemberImport.id == uuid.UUID(request.payload["_import_id"])).with_for_update()).scalar_one()
++    _import_rows(db, batch, checker, request)
++
++
++def _import_rows(db: Session, batch: MemberImport, checker: User, request: ApprovalRequest | None) -> None:
+     fund = db.get(Fund, batch.fund_id)
+     rows, imported = [dict(r) for r in batch.rows], 0
+     for row in rows:
+@@ -485,7 +509,7 @@ def _apply(db: Session, request: ApprovalRequest, checker: User) -> None:
+             amount = Decimal(row["values"]["basic_salary"])
+             db.add(MemberSalary(member_id=member.id, effective_from=data.date_joined_employer or data.date_joined_fund, basic_salary=amount,
+                                 pensionable_salary=amount, note="From the bulk upload", approved_by_user_id=checker.id,
+-                                approval_request_id=request.id))
++                                approval_request_id=request.id if request else None))
+         row["member_id"] = str(member.id)
+         imported += 1
+     batch.rows, batch.imported_rows, batch.status = rows, imported, ImportStatus.imported
+diff --git a/backend/app/services/io/receipt_document.py b/backend/app/services/io/receipt_document.py
+index d32bf4d..f72041e 100644
+--- a/backend/app/services/io/receipt_document.py
++++ b/backend/app/services/io/receipt_document.py
+@@ -109,13 +109,13 @@ def render(fund: Fund, scheme: Scheme | None, account: FundBankAccount | None, r
+     if which == "receipt":
+         story += [
+             Paragraph("Official receipt", TITLE),
+-            Paragraph(f"Receipt number <b>{receipt.receipt_number}</b> · issued {receipt.confirmed_at:%d %B %Y}", BODY), Spacer(1, 8),
++            Paragraph(f"Receipt number <b>{receipt.receipt_number}</b> · issued {receipt.confirmed_at:%d/%m/%Y}", BODY), Spacer(1, 8),
+             _facts([
+                 ("Received from", payer),
+                 ("Amount", f"<b>{_money(receipt.amount)}</b>"),
+                 ("Amount in words", amount_in_words(receipt.amount)),
+                 ("Paid by", PAYMENT_METHODS[receipt.payment_method.value]),
+-                ("Value date", f"{receipt.value_date:%d %B %Y}"),
++                ("Value date", f"{receipt.value_date:%d/%m/%Y}"),
+                 ("Into account", f"{account.bank.name} · {account.account_name}" if account else "—"),
+                 ("Bank reference", receipt.bank_reference or "—"),
+                 ("Payer's reference", receipt.payer_reference or "—"),
+@@ -128,7 +128,7 @@ def render(fund: Fund, scheme: Scheme | None, account: FundBankAccount | None, r
+     else:
+         story += [
+             Paragraph("Acknowledgement of payment notice", TITLE),
+-            Paragraph(f"Reference <b>{receipt.notice_number}</b> · notice received {receipt.created_at:%d %B %Y}", BODY), Spacer(1, 6),
++            Paragraph(f"Reference <b>{receipt.notice_number}</b> · notice received {receipt.created_at:%d/%m/%Y}", BODY), Spacer(1, 6),
+             Table([[Paragraph("<b>Received — pending confirmation.</b> This is not a receipt. An official receipt is issued once the "
+                               "money is confirmed in the fund's bank account.", BANNER)]], colWidths=[WIDTH],
+                   style=TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fdf3e1")),
+@@ -139,12 +139,12 @@ def render(fund: Fund, scheme: Scheme | None, account: FundBankAccount | None, r
+                 ("From", payer),
+                 ("Amount notified", f"<b>{_money(receipt.notified_amount)}</b>"),
+                 ("Paid by", PAYMENT_METHODS[receipt.payment_method.value]),
+-                ("Payment date", f"{receipt.payment_date:%d %B %Y}"),
++                ("Payment date", f"{receipt.payment_date:%d/%m/%Y}"),
+                 ("Payer's reference", receipt.payer_reference or "—"),
+                 ("Contributions for", month),
+             ]),
+         ]
+     story += [Spacer(1, 18), Paragraph(f"Computer-generated by {settings.brand_name} on behalf of {fund.name}; no signature is required. "
+-                                       f"Printed {printed:%d %B %Y}.", SMALL)]
++                                       f"Printed {printed:%d/%m/%Y}.", SMALL)]
+     doc.build(story)
+     return out.getvalue()
+diff --git a/backend/app/services/member_records.py b/backend/app/services/member_records.py
+index ac1838d..752694c 100644
+--- a/backend/app/services/member_records.py
++++ b/backend/app/services/member_records.py
+@@ -58,7 +58,7 @@ def _money(value: Decimal) -> str:
+ 
+ 
+ def _date(value: date | None) -> str:
+-    return value.strftime("%d %b %Y").lstrip("0") if value else "open"
++    return value.strftime("%d/%m/%Y") if value else "open"
+ 
+ 
+ # ---- beneficiaries (FR-MEM-008)
+diff --git a/backend/app/services/members.py b/backend/app/services/members.py
+index 63d9b86..89a8d4b 100644
+--- a/backend/app/services/members.py
++++ b/backend/app/services/members.py
+@@ -225,7 +225,7 @@ def readable(db: Session, values: dict, *, drop_empty: bool) -> dict:
+         if key in CHOICE_LABELS and value:
+             shown = CHOICE_LABELS[key].get(value, value)
+         elif key in DATE_FIELDS and value:
+-            shown = date.fromisoformat(str(value)).strftime("%d %b %Y").lstrip("0")
++            shown = date.fromisoformat(str(value)).strftime("%d/%m/%Y")
+         if key == "regulatory_data":
+             shown = "; ".join(f"{k}: {v}" for k, v in (value or {}).items()) or None
+         elif isinstance(value, bool):
+@@ -411,6 +411,41 @@ def propose_new(db: Session, maker: User, fund: Fund, data: MemberCreateIn, *, f
+     return request
+ 
+ 
++def duplicate_problem(db: Session, data: MemberCreateIn) -> str | None:
++    """Why a member added without a checker is refused: they look like someone already on record."""
++    dups = find_duplicates(db, id_number=data.id_number, first_name=data.first_name, last_name=data.last_name, date_of_birth=data.date_of_birth)
++    if not dups:
++        return None
++    return ("This looks like a member already on record — " + "; ".join(_duplicate_lines(dups)) +
++            ". If it is a different person, ask your pension administrator to add them.")
++
++
++def add_now(db: Session, actor: User, fund: Fund, data: MemberCreateIn, *, first_salary: Decimal | None = None,
++            source: str = "Joined the fund") -> Member:
++    """Adds a member at once, without a checker — principal officers (decided 2026-11-08, UAT). The same checks
++    as a request apply, a possible duplicate is refused, and the audit trail records who added the member."""
++    if fund.status != FundStatus.active:
++        raise _bad("This fund isn't taking new members (it is closed to new members or wound up)")
++    if first_salary is not None and first_salary <= 0:
++        raise _bad("The salary must be more than zero")
++    d = {k: v for k, v in data.model_dump().items() if k in DETAIL_FIELDS}
++    _check_details(db, fund, d, None)
++    _check_employment(db, fund, data.scheme_id, data.category_id, data.date_joined_fund, data.date_of_birth, new=True)
++    if data.account_code:
++        _check_account_code(db, fund, data.account_code)
++    _check_against_pending(db, fund, d, data.account_code)
++    problem = duplicate_problem(db, data)
++    if problem:
++        raise HTTPException(status.HTTP_409_CONFLICT, problem)
++    member = create_member(db, fund, d, data.scheme_id, data.category_id, data.account_code, actor, None, joined_reason=source)
++    if first_salary is not None:
++        db.add(MemberSalary(member_id=member.id, effective_from=d.get("date_joined_employer") or d["date_joined_fund"], basic_salary=first_salary,
++                            pensionable_salary=first_salary, note="Given when the member was added", approved_by_user_id=actor.id))
++    db.commit()
++    db.refresh(member)
++    return member
++
++
+ def propose_update(db: Session, maker: User, member: Member, data: MemberDetailsIn) -> ApprovalRequest:
+     fund = db.get(Fund, member.fund_id)
+     current = values_of(member)
+@@ -488,7 +523,7 @@ def _check_move(db: Session, member: Member, data: MoveIn) -> AssignmentReason:
+     current = current_assignment(db, member.id)
+     start = current.effective_from if current else member.date_joined_fund
+     if data.effective_date <= start:
+-        raise _bad(f"The move must take effect after {start:%d %b %Y}, when the current employer and category started")
++        raise _bad(f"The move must take effect after {start:%d/%m/%Y}, when the current employer and category started")
+     _check_employment(db, fund, data.scheme_id, data.category_id, data.effective_date, member.date_of_birth, new=False)
+     scheme, category = db.get(Scheme, data.scheme_id), db.get(BenefitCategory, data.category_id)
+     if scheme.status != SchemeStatus.active:
+@@ -507,7 +542,7 @@ def propose_move(db: Session, maker: User, member: Member, data: MoveIn) -> Appr
+         db, maker, KIND_MOVE, entity_type="member", entity_id=member.id,
+         summary=f"{word} for {member.account_code} {member.full_name} to {names['scheme_id'].split(' — ')[0]} / {names['category_id'].split(' — ')[0]}",
+         payload={"action": reason.value, "employer": names["scheme_id"], "category": names["category_id"],
+-                 "effective_date": data.effective_date.strftime("%d %b %Y").lstrip("0"),
++                 "effective_date": data.effective_date.strftime("%d/%m/%Y"),
+                  "employee_no": data.employee_no or member.employee_no, "reason": data.reason,
+                  "_values": audit._jsonable(data.model_dump())},
+         previous={"employer": now["scheme_id"], "category": now["category_id"], "effective_date": None,
+@@ -550,8 +585,9 @@ def _apply_new(db: Session, request: ApprovalRequest, checker: User) -> None:
+ 
+ 
+ def create_member(db: Session, fund: Fund, d: dict, scheme_id, category_id, code: str | None, checker: User,
+-                  request: ApprovalRequest, *, joined_reason: str = "Joined the fund") -> Member:
+-    """Creates an approved member with its first employer/category row and status. Checks must already have passed."""
++                  request: ApprovalRequest | None, *, joined_reason: str = "Joined the fund") -> Member:
++    """Creates a member with its first employer/category row and status. Checks must already have passed.
++    `checker` approved the request, or — with no request — added the member directly (officers, UAT 2026-11-08)."""
+     if code:
+         _check_account_code(db, fund, code)
+     else:
+@@ -563,8 +599,8 @@ def create_member(db: Session, fund: Fund, d: dict, scheme_id, category_id, code
+     db.add(MemberAssignment(member_id=member.id, scheme_id=scheme_id, category_id=category_id, effective_from=d["date_joined_fund"],
+                             reason=AssignmentReason.joined, approved_by_user_id=checker.id))
+     db.add(MemberStatusChange(member_id=member.id, from_status=None, to_status=MemberStatus.active, effective_date=d["date_joined_fund"],
+-                              reason=joined_reason, requested_by_user_id=request.initiated_by_user_id, approved_by_user_id=checker.id,
+-                              approval_request_id=request.id))
++                              reason=joined_reason, requested_by_user_id=request.initiated_by_user_id if request else checker.id,
++                              approved_by_user_id=checker.id, approval_request_id=request.id if request else None))
+     audit.record(db, checker.id, "member", member.id, "created", after={**values_of(member), "account_code": code}, fund_id=fund.id)
+     notifications.notify_member_joined(db, member, fund.name)
+     return member
+@@ -661,7 +697,7 @@ def kyc_status(db: Session, party_id: uuid.UUID | None, *, as_of: date | None =
+             "application_id": app.id if app else None, "application_reference": app.reference if app else None}
+     if party.kyc_review_due < as_of:
+         return {**base, "state": "review_overdue", "label": "KYC review overdue",
+-                "payment_block": f"The KYC review was due on {party.kyc_review_due:%d %b %Y} — refresh KYC before paying a benefit"}
++                "payment_block": f"The KYC review was due on {party.kyc_review_due:%d/%m/%Y} — refresh KYC before paying a benefit"}
+     if app is not None:
+         expired = db.execute(select(KycDocument).where(
+             KycDocument.application_id == app.id, KycDocument.superseded.is_(False),
+@@ -669,7 +705,7 @@ def kyc_status(db: Session, party_id: uuid.UUID | None, *, as_of: date | None =
+         ).limit(1)).scalar_one_or_none()
+         if expired is not None:
+             return {**base, "state": "document_expired", "label": "KYC document expired",
+-                    "payment_block": f"A KYC document expired on {expired.expiry_date:%d %b %Y} — collect a current one before paying a benefit"}
++                    "payment_block": f"A KYC document expired on {expired.expiry_date:%d/%m/%Y} — collect a current one before paying a benefit"}
+     return {**base, "state": "current", "label": "KYC current", "payment_block": None}
+ 
+ 
+diff --git a/backend/app/services/notifications.py b/backend/app/services/notifications.py
+index 550c195..9acc1bf 100644
+--- a/backend/app/services/notifications.py
++++ b/backend/app/services/notifications.py
+@@ -242,8 +242,8 @@ def notify_member_bank_changed(db: Session, member, addresses: list[str]) -> Non
+ 
+ 
+ def notify_member_statement_ready(db: Session, member, as_at) -> None:
+-    title = f"Your benefit statement as at {as_at:%d %B %Y} is ready"
+-    body = f"Dear {member.first_name}, your benefit statement as at {as_at:%d %B %Y} is ready. Sign in to view or download it."
++    title = f"Your benefit statement as at {as_at:%d/%m/%Y} is ready"
++    body = f"Dear {member.first_name}, your benefit statement as at {as_at:%d/%m/%Y} is ready. Sign in to view or download it."
+     _email_member(db, member, "member.statement_ready", title, body, link=f"/member/{member.id}/statements")
+     if member.portal_user_id:
+         db.add(UserNotification(user_id=member.portal_user_id, event="member.statement_ready", title=title, body=body,
+diff --git a/backend/app/services/portal.py b/backend/app/services/portal.py
+index dcd9037..89fdf23 100644
+--- a/backend/app/services/portal.py
++++ b/backend/app/services/portal.py
+@@ -133,7 +133,7 @@ def recent_activity(db: Session, scheme_ids: list[uuid.UUID], as_at: date) -> li
+         month = f" for {periods.label(r.contribution_month)}" if r.contribution_month else ""
+         if r.source == ReceiptSource.portal_notice:
+             add(r.created_at, r.scheme_id, "notice_sent", f"Payment notice {r.notice_number} sent{month}",
+-                f"{receipts.money_label(r.notified_amount)} paid on {r.payment_date.day} {r.payment_date:%b %Y}", f"/po/remittances/{r.id}")
++                f"{receipts.money_label(r.notified_amount)} paid on {r.payment_date:%d/%m/%Y}", f"/po/remittances/{r.id}")
+         if r.status == ReceiptStatus.confirmed:
+             add(r.confirmed_at, r.scheme_id, "payment_confirmed", f"Payment received — receipt {r.receipt_number}",
+                 f"{receipts.money_label(r.amount)}{month}", f"/po/remittances/{r.id}")
+diff --git a/backend/app/services/portal_members.py b/backend/app/services/portal_members.py
+index c314836..03bb863 100644
+--- a/backend/app/services/portal_members.py
++++ b/backend/app/services/portal_members.py
+@@ -2,10 +2,11 @@
+ 
+ The officer sees HR-level facts only — who is on the scheme, employee number,
+ category, status, dates and salary — never balances, beneficiaries, ID or bank
+-numbers. Everything they change is a request a member checker approves, built
+-by the staff services (`members.propose_new`, `member_records.propose_salary`,
+-`members.propose_status`, the bulk upload in `io/member_import`), so the same
+-checks apply. Each request is tagged with the employer (`_scheme_id`) and shown
++numbers. New members (one at a time or by upload) are added at once, without a
++checker (decided 2026-11-08, UAT): the same checks apply, a possible duplicate is
++refused, and the audit trail records the officer. Salary changes and exit notices
++are requests a member checker approves (`member_records.propose_salary`,
++`members.propose_status`). Each request is tagged with the employer (`_scheme_id`) and shown
+ back to the officers as "Requests" with its outcome.
+ 
+ Exit notice: the employer tells us a member has left (or died). It is a status
+@@ -123,11 +124,10 @@ def categories(db: Session, scheme: Scheme) -> list[dict]:
+ # ---- requests
+ 
+ 
+-def new_member(db: Session, user: User, scheme: Scheme, data: dict, basic_salary: Decimal | None) -> ApprovalRequest:
++def new_member(db: Session, user: User, scheme: Scheme, data: dict, basic_salary: Decimal | None) -> Member:
+     fund = db.get(Fund, scheme.fund_id)
+     payload = MemberCreateIn(**{**data, "scheme_id": scheme.id, "account_code": None})
+-    request = members.propose_new(db, user, fund, payload, first_salary=basic_salary)
+-    return _tag(db, request, scheme)
++    return members.add_now(db, user, fund, payload, first_salary=basic_salary, source=f"Joined the fund (added by the employer, {PORTAL_TAG})")
+ 
+ 
+ def salary_change(db: Session, user: User, member: Member, data: SalaryIn) -> ApprovalRequest:
+@@ -146,7 +146,7 @@ def exit_notice(db: Session, user: User, member: Member, *, last_day: date, reas
+     if to == member.status:
+         raise HTTPException(status.HTTP_409_CONFLICT, "The member is already recorded as not contributing — ask us to start the claim")
+     words = f"Employer exit notice: {EXIT_REASONS[reason].lower()}" + (" on " if reason == "died" else ", last working day ") + \
+-        f"{last_day.day} {last_day:%b %Y}" + (f". {note.strip()}" if note and note.strip() else "")
++        f"{last_day:%d/%m/%Y}" + (f". {note.strip()}" if note and note.strip() else "")
+     request = members.propose_status(db, user, member, StatusChangeIn(to_status=to, effective_date=last_day, reason=words[:1000]))
+     request.payload = {**request.payload, "exit_reason": EXIT_REASONS[reason], "_exit_reason": reason,
+                        "next_step": "Start the benefit claim"}
+@@ -188,6 +188,5 @@ def require_import(db: Session, user: User, import_id: uuid.UUID) -> MemberImpor
+     return batch
+ 
+ 
+-def submit_import(db: Session, user: User, batch: MemberImport) -> ApprovalRequest:
+-    request = member_import.submit(db, user, batch)
+-    return _tag(db, request, db.get(Scheme, batch.scheme_id))
++def submit_import(db: Session, user: User, batch: MemberImport) -> MemberImport:
++    return member_import.import_now(db, user, batch)
+diff --git a/backend/app/services/receipts.py b/backend/app/services/receipts.py
+index 208cc05..de72d96 100644
+--- a/backend/app/services/receipts.py
++++ b/backend/app/services/receipts.py
+@@ -169,7 +169,7 @@ def submit_notice(db: Session, user: User, scheme: Scheme, *, amount: Decimal, p
+     staff = [u for u in notifications.users_with_roles(db, set(MAKERS)) if fund_access.can_access(db, u, fund.id)]
+     for officer in staff:
+         notifications._notify(db, officer, "receipt.notified", f"Payment notice {receipt.notice_number}",
+-                              f"{scheme.name} says it paid {money_label(receipt.notified_amount)} on {payment_date:%d %b %Y}. "
++                              f"{scheme.name} says it paid {money_label(receipt.notified_amount)} on {payment_date:%d/%m/%Y}. "
+                               "Confirm it against the bank statement.", link=f"/contributions/receipts/{receipt.id}",
+                               entity_type="contribution_receipt", entity_id=receipt.id, email=False)
+     db.commit()
+@@ -283,7 +283,7 @@ def _apply_confirm(db: Session, request: ApprovalRequest, checker: User) -> None
+ def _notify_officers(db: Session, scheme: Scheme, receipt: ContributionReceipt) -> None:
+     for officer in scheme.officers:
+         notifications._notify(db, officer.user, "receipt.confirmed", f"Payment received — receipt {receipt.receipt_number}",
+-                              f"We have received {money_label(receipt.amount)} from {scheme.name} (value date {receipt.value_date:%d %b %Y}).",
++                              f"We have received {money_label(receipt.amount)} from {scheme.name} (value date {receipt.value_date:%d/%m/%Y}).",
+                               link=f"/po/remittances/{receipt.id}", entity_type="contribution_receipt", entity_id=receipt.id)
+ 
+ 
+diff --git a/backend/app/services/regulatory.py b/backend/app/services/regulatory.py
+index ae73073..109b976 100644
+--- a/backend/app/services/regulatory.py
++++ b/backend/app/services/regulatory.py
+@@ -70,7 +70,7 @@ WHOLE_UNITS = {"years", "months", "age"}
+ 
+ def _day(d: date) -> str:
+     """"1 Apr 2027" — the app's date style, without a leading zero."""
+-    return f"{d.day} {d:%b %Y}"
++    return f"{d:%d/%m/%Y}"
+ 
+ 
+ def get_parameter(key: str) -> Parameter:
+diff --git a/backend/app/services/schedules.py b/backend/app/services/schedules.py
+index d910a20..040071b 100644
+--- a/backend/app/services/schedules.py
++++ b/backend/app/services/schedules.py
+@@ -124,7 +124,7 @@ def _check_line(db: Session, schedule: ContributionSchedule, line: ContributionS
+         if not members.allows(member.status, "contributions"):
+             errors.append(f"{member.account_code} is {members.STATUS_LABELS[member.status].lower()} — contributions aren't accepted")
+         if member.date_joined_fund > month_end(month):
+-            errors.append(f"{member.account_code} joined on {member.date_joined_fund:%d %b %Y}, after this month")
++            errors.append(f"{member.account_code} joined on {member.date_joined_fund:%d/%m/%Y}, after this month")
+         if member.id in seen:
+             errors.append(f"{member.account_code} is already on row {seen[member.id]}")
+         else:
+diff --git a/backend/tests/test_categories.py b/backend/tests/test_categories.py
+index fb7a4ca..e7ed4b0 100644
+--- a/backend/tests/test_categories.py
++++ b/backend/tests/test_categories.py
+@@ -181,4 +181,4 @@ def test_raising_a_minimum_lists_categories_that_fall_below(client, db, maker, c
+     response = client.post("/api/v1/regulatory/parameters/min_employer_contribution_pct/versions", headers=auth_headers(maker),
+                            json={"value": "12", "effective_from": "2027-07-01"})
+     assert response.status_code == 202
+-    assert response.json()["payload"]["categories_below_new_minimum"] == ["EMP01/STF (10% from 1 Jan 2026)"]
++    assert response.json()["payload"]["categories_below_new_minimum"] == ["EMP01/STF (10% from 01/01/2026)"]
+diff --git a/backend/tests/test_employer_applications.py b/backend/tests/test_employer_applications.py
+index b00da21..7ace95f 100644
+--- a/backend/tests/test_employer_applications.py
++++ b/backend/tests/test_employer_applications.py
+@@ -72,8 +72,8 @@ def _create(client, officer, fund, **details):
+     return response.json()
+ 
+ 
+-def _with_kyc(client, officer, fund):
+-    app = _create(client, officer, fund)
++def _with_kyc(client, officer, fund, **details):
++    app = _create(client, officer, fund, **details)
+     kyc = client.post(f"{PO}/{app['id']}/kyc", headers=auth_headers(officer))
+     assert kyc.status_code == 201, kyc.text
+     assert kyc.json()["data"]["entity_name"] == "Lakeshore Logistics Ltd"
+@@ -135,11 +135,18 @@ def test_officer_problems_block_sending(client, db, fund, officer):
+     assert any("below the statutory minimum of 10%" in p for p in saved["problems"])
+ 
+ 
+-def test_due_day_can_be_the_last_day_of_the_month(client, db, fund, officer):
++def test_due_day_can_be_the_last_day_of_the_month(client, db, fund, officer, maker, checker, compliance):
+     # 31 means the last day of the following month (28/29 Feb, 30 Apr ...); see arrears.due_date.
+-    app = _create(client, officer, fund, contribution_day=31)
+-    assert app["details"]["contribution_day"] == 31
+     assert client.post(PO, headers=auth_headers(officer), json=body(fund, contribution_day=32)).status_code == 422
++    app, kyc_id = _with_kyc(client, officer, fund, contribution_day=31)
++    assert app["details"]["contribution_day"] == 31
++    assert client.post(f"{PO}/{app['id']}/submit", headers=auth_headers(officer)).status_code == 200
++    approve_all(client, compliance, kyc_id)
++    request = client.post(f"{STAFF}/{app['id']}/propose", headers=auth_headers(maker), json=_final(client, maker, app["id"]))
++    assert request.status_code == 202, request.text
++    # UAT-005: approving once failed on the database check that allowed only days 1-28.
++    assert approve(client, checker, request.json()["id"]).status_code == 200
++    assert db.query(Scheme).filter_by(fund_id=fund.id, code="LAKES01").one().contribution_day == 31
+ 
+ 
+ def test_only_granted_funds_and_own_applications(client, db, fund, officer, maker):
+diff --git a/backend/tests/test_portal_members.py b/backend/tests/test_portal_members.py
+index 9e2b990..385301a 100644
+--- a/backend/tests/test_portal_members.py
++++ b/backend/tests/test_portal_members.py
+@@ -1,11 +1,13 @@
+ """Members from the principal officer portal: HR-level list, new members (one by one
+-and the bulk upload), salary changes and exit notices — each a request a member
+-checker approves, shown back to the officers under Requests."""
++and the bulk upload — added at once, no checker, UAT 2026-11-08), salary changes and
++exit notices (requests a member checker approves, shown back under Requests)."""
+ from datetime import date
+ from decimal import Decimal
+ 
+ import pytest
+ 
++from app.models.approval import ApprovalRequest
++from app.models.audit import AuditEvent
+ from app.models.member import Member, MemberSalary, MemberStatus
+ from app.models.notification import UserNotification
+ from app.models.scheme import SchemeOfficer
+@@ -55,24 +57,33 @@ def test_member_list_shows_hr_facts_only(client, db, setup, officer, member):
+     assert client.get(f"{PO}/schemes/{setup[1].id}/members", headers=auth_headers(officer), params={"q": "E-100"}).json()[0]["id"] == str(member.id)
+ 
+ 
+-def test_new_member_application_with_first_salary(client, db, setup, officer, checker):
++def test_new_member_is_added_at_once_with_first_salary(client, db, setup, officer):
+     fund, scheme, category = setup
+     response = client.post(f"{PO}/schemes/{scheme.id}/members", headers=auth_headers(officer), json=new_member_body(category))
+-    assert response.status_code == 202, response.text
+-    req = response.json()
+-    assert req["kind_label"] == "New member" and req["status"] == "pending"
+-    assert approve(client, checker, req["id"]).status_code == 200
+-
++    assert response.status_code == 201, response.text
++    out = response.json()
+     m = db.query(Member).filter_by(fund_id=fund.id, id_number="PO-7781").one()
+-    assert m.scheme_id == scheme.id and m.employee_no == "E-200"
++    assert out["id"] == str(m.id) and out["account_code"] == m.account_code and out["full_name"] == "Thoko Phiri"
++    assert m.scheme_id == scheme.id and m.employee_no == "E-200" and m.status == MemberStatus.active
+     salary = db.query(MemberSalary).filter_by(member_id=m.id).one()
+     assert salary.pensionable_salary == Decimal("420000.00") and salary.effective_from == date(2026, 10, 1)
+-    # The officer is told, with a link into the portal.
+-    note = db.query(UserNotification).filter_by(user_id=officer.id, event="approval.approved").one()
+-    assert note.link == f"/po/requests/{req['id']}"
+-    listed = client.get(f"{PO}/schemes/{scheme.id}/requests", headers=auth_headers(officer)).json()
+-    assert [(r["id"], r["status"]) for r in listed] == [(req["id"], "approved")]
+-    assert client.get(f"{PO}/requests/{req['id']}", headers=auth_headers(officer)).json()["status"] == "approved"
++    assert salary.approved_by_user_id == officer.id
++    # No checker: nothing waits for approval, and the audit trail names the officer.
++    assert db.query(ApprovalRequest).filter_by(kind="member_new").count() == 0
++    assert db.query(AuditEvent).filter_by(entity_type="member", entity_id=str(m.id), action="created").one().actor_user_id == officer.id
++    assert client.get(f"{PO}/schemes/{scheme.id}/members", headers=auth_headers(officer)).json()[0]["account_code"] == m.account_code
++
++
++def test_possible_duplicate_is_refused(client, db, setup, officer, member):
++    _, scheme, category = setup
++    same_id = client.post(f"{PO}/schemes/{scheme.id}/members", headers=auth_headers(officer),
++                          json=new_member_body(category, id_number=member.id_number, employee_no="E-201"))
++    assert same_id.status_code == 409 and member.account_code in same_id.json()["detail"]
++    same_person = client.post(f"{PO}/schemes/{scheme.id}/members", headers=auth_headers(officer),
++                              json=new_member_body(category, first_name=member.first_name, last_name=member.last_name,
++                                                   date_of_birth=member.date_of_birth.isoformat(), id_number="PO-9999", employee_no="E-202"))
++    assert same_person.status_code == 409
++    assert db.query(Member).filter_by(fund_id=setup[0].id).count() == 1
+ 
+ 
+ def test_new_member_checks_still_apply(client, db, setup, officer):
+@@ -131,9 +142,15 @@ def test_bulk_upload_from_the_portal(client, db, setup, officer, maker, checker)
+     assert any(r["errors"] for r in b["rows"])
+     assert client.get(f"{PO}/member-imports/{b['id']}/errors", headers=auth_headers(officer)).status_code == 200
+     sent = client.post(f"{PO}/member-imports/{b['id']}/submit", headers=auth_headers(officer))
+-    assert sent.status_code == 202, sent.text
+-    assert approve(client, checker, sent.json()["id"]).status_code == 200
++    assert sent.status_code == 200, sent.text
++    assert sent.json()["status"] == "imported" and sent.json()["imported_rows"] == 1
+     assert db.query(Member).filter_by(fund_id=fund.id, first_name="Alinafe").count() == 1
++    assert client.post(f"{PO}/member-imports/{b['id']}/submit", headers=auth_headers(officer)).status_code == 409
++
++    # Uploading the same person again: a row error, not a warning, since no checker sees it.
++    again = client.post(f"{PO}/schemes/{scheme.id}/members/imports", headers=auth_headers(officer),
++                        files={"file": ("members.xlsx", _filled(client, maker, scheme, [{**GOOD, "id_number": "IMP-NEW-1", "employee_no": "E-NEW-1"}]), "application/octet-stream")}).json()
++    assert again["valid_rows"] == 0 and "already on record" in " ".join(again["rows"][0]["errors"])
+     pdf = client.get(f"{PO}/schemes/{scheme.id}/members/application-form", headers=auth_headers(officer))
+     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+ 
+diff --git a/backend/tests/test_portal_statements.py b/backend/tests/test_portal_statements.py
+index 070e31e..43734fa 100644
+--- a/backend/tests/test_portal_statements.py
++++ b/backend/tests/test_portal_statements.py
+@@ -56,7 +56,7 @@ def test_invoice_lists_expected_contributions_and_employer_fees(client, db, worl
+     pdf = response.content
+     assert b"30,000.00" in pdf and b"15,000.00" in pdf  # member totals (10,000 + 20,000; 5,000 + 10,000)
+     assert b"45,000.00" in pdf and b"900.00" in pdf  # contributions; 2% employer fee
+-    assert b"MWK 45,900.00" in pdf and b"EMP01-202610" in pdf and b"14 November 2026" in pdf
++    assert b"MWK 45,900.00" in pdf and b"EMP01-202610" in pdf and b"14/11/2026" in pdf
+ 
+ 
+ def test_contribution_statement_months_and_members(client, db, world, officer):
+diff --git a/frontend/src/api/po.ts b/frontend/src/api/po.ts
+index 0d9b73c..eae6be6 100644
+--- a/frontend/src/api/po.ts
++++ b/frontend/src/api/po.ts
+@@ -98,7 +98,9 @@ export const getPortalMember = (id: string) => apiFetch<PortalMemberDetail>(`/po
+ 
+ const post = <T,>(path: string, body: unknown) => apiFetch<T>(path, { method: "POST", body: JSON.stringify(body) });
+ 
+-export const applyNewMember = (schemeId: string, body: NewMemberInput) => post<PortalRequest>(`/po/schemes/${schemeId}/members`, body);
++// Added at once — no checker (UAT 2026-11-08); refused if they look like a member already on record.
++export const applyNewMember = (schemeId: string, body: NewMemberInput) =>
++  post<{ id: string; account_code: string; full_name: string }>(`/po/schemes/${schemeId}/members`, body);
+ export const requestSalaryChange = (memberId: string, body: { effective_from: string; basic_salary: string; pensionable_salary: string | null; note: string | null }) =>
+   post<PortalRequest>(`/po/members/${memberId}/salary`, body);
+ export const sendExitNotice = (memberId: string, body: { last_day: string; reason: string; note: string | null }) =>
+@@ -118,7 +120,7 @@ export function uploadMemberList(schemeId: string, file: File) {
+ 
+ export const getPortalImport = (id: string) => apiFetch<MemberImport>(`/po/member-imports/${id}`);
+ export const downloadImportErrors = (id: string) => downloadFile(`/po/member-imports/${id}/errors`, "member-upload-errors.xlsx");
+-export const submitPortalImport = (id: string) => apiFetch<PortalRequest>(`/po/member-imports/${id}/submit`, { method: "POST" });
++export const submitPortalImport = (id: string) => apiFetch<MemberImport>(`/po/member-imports/${id}/submit`, { method: "POST" });
+ 
+ // ---- statements (PDF)
+ 
+diff --git a/frontend/src/components/form/FormLayout.tsx b/frontend/src/components/form/FormLayout.tsx
+index cbb4276..7a6589b 100644
+--- a/frontend/src/components/form/FormLayout.tsx
++++ b/frontend/src/components/form/FormLayout.tsx
+@@ -31,7 +31,7 @@ export function FormSection({ title, description, children, action }: { title: s
+ }
+ 
+ export function FormGrid({ children }: { children: ReactNode }) {
+-  return <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(3, 1fr)" }, gap: 2 }}>{children}</Box>;
++  return <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(3, 1fr)", xl: "repeat(4, 1fr)" }, gap: 2 }}>{children}</Box>;
+ }
+ 
+ // A row in a repeatable list (trustee, bank account…), with its remove button.
+diff --git a/frontend/src/queries/po.ts b/frontend/src/queries/po.ts
+index 5e52065..f28e69f 100644
+--- a/frontend/src/queries/po.ts
++++ b/frontend/src/queries/po.ts
+@@ -77,7 +77,7 @@ export function usePortalImport(id: string | undefined) {
+ }
+ 
+ // After a member request: refresh members, requests and the member page.
+-export function usePortalMemberRequest<A>(fn: (args: A) => Promise<unknown>) {
++export function usePortalMemberRequest<A, R = unknown>(fn: (args: A) => Promise<R>) {
+   const qc = useQueryClient();
+   return useMutation({
+     mutationFn: fn,
+diff --git a/frontend/src/routes/member/MemberKycPage.tsx b/frontend/src/routes/member/MemberKycPage.tsx
+index 0c2f375..635d921 100644
+--- a/frontend/src/routes/member/MemberKycPage.tsx
++++ b/frontend/src/routes/member/MemberKycPage.tsx
+@@ -27,7 +27,7 @@ export function MemberKycPage() {
+   const app = query.data;
+   const status = KYC_STATUS_TEXT[app.status];
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/member" underline="hover" color="inherit">My pension</Link>
+         <Typography color="text.primary">{app.reference}</Typography>
+diff --git a/frontend/src/routes/member/MemberPortal.tsx b/frontend/src/routes/member/MemberPortal.tsx
+index 681ded2..55c55c8 100644
+--- a/frontend/src/routes/member/MemberPortal.tsx
++++ b/frontend/src/routes/member/MemberPortal.tsx
+@@ -430,7 +430,7 @@ function MemberPage() {
+   const m = q.data;
+   const many = (memberships.data?.length ?? 0) > 1;
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
++    <Stack spacing={2}>
+       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "flex-end" } }}>
+         <div>
+           <Typography variant="h1">{m.fund_name}</Typography>
+@@ -467,7 +467,7 @@ function MemberLanding() {
+   const rows = memberships.data ?? [];
+   if (rows.length === 1) return <Navigate to={memberPath(rows[0].member_id)} replace />;
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 720 }}>
++    <Stack spacing={2}>
+       <Typography variant="h1">Hello, {firstName}</Typography>
+       {rows.length === 0 ? (
+         <Paper sx={{ p: { xs: 2.5, sm: 3 } }}>
+diff --git a/frontend/src/routes/notifications/NotificationsPage.tsx b/frontend/src/routes/notifications/NotificationsPage.tsx
+index 5822ded..981f288 100644
+--- a/frontend/src/routes/notifications/NotificationsPage.tsx
++++ b/frontend/src/routes/notifications/NotificationsPage.tsx
+@@ -29,7 +29,7 @@ export function NotificationsPage() {
+   const pageCount = list.data ? Math.ceil(list.data.total / PAGE_SIZE) : 0;
+ 
+   return (
+-    <Stack sx={{ maxWidth: 760 }}>
++    <Stack>
+       <PageHeader
+         title="Notifications"
+         description="Updates about your account, money movements and anything waiting for you."
+diff --git a/frontend/src/routes/po/PoApplicationPage.tsx b/frontend/src/routes/po/PoApplicationPage.tsx
+index 5642937..6013a5a 100644
+--- a/frontend/src/routes/po/PoApplicationPage.tsx
++++ b/frontend/src/routes/po/PoApplicationPage.tsx
+@@ -299,7 +299,7 @@ export function PoApplicationPage() {
+   }
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/po" underline="hover" color="inherit">
+           My schemes
+diff --git a/frontend/src/routes/po/PoHome.tsx b/frontend/src/routes/po/PoHome.tsx
+index c970bbc..11df5a1 100644
+--- a/frontend/src/routes/po/PoHome.tsx
++++ b/frontend/src/routes/po/PoHome.tsx
+@@ -259,7 +259,7 @@ export function PoHome() {
+   const owing = schemes.reduce((sum, s) => sum + Number(s.arrears.total), 0);
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
++    <Stack spacing={2}>
+       <Typography variant="h1">Hello, {firstName}</Typography>
+       {dashboard.isLoading && <LoadingState />}
+       {dashboard.error && (
+diff --git a/frontend/src/routes/po/PoImportPage.tsx b/frontend/src/routes/po/PoImportPage.tsx
+index e5af36e..c6ec5ac 100644
+--- a/frontend/src/routes/po/PoImportPage.tsx
++++ b/frontend/src/routes/po/PoImportPage.tsx
+@@ -20,7 +20,7 @@ import { usePortalImport, usePortalMemberRequest } from "../../queries/po";
+ import { schemePath } from "./PoSchemePage";
+ 
+ // A checked bulk upload of new members: every row's problems, the errors spreadsheet
+-// to fix and upload again, and sending the valid rows for approval.
++// to fix and upload again, and adding the valid rows (at once — no checker, UAT 2026-11-08).
+ export function PoImportPage() {
+   const { importId } = useParams();
+   const navigate = useNavigate();
+@@ -37,16 +37,16 @@ export function PoImportPage() {
+ 
+   async function go() {
+     try {
+-      await send.mutateAsync(b.id);
+-      feedback.success(`${b.valid_rows} new member${b.valid_rows === 1 ? "" : "s"} sent for approval.`);
+-      navigate(b.scheme_id ? schemePath(b.scheme_id, "requests") : "/po");
++      const done = await send.mutateAsync(b.id);
++      feedback.success(`${done.imported_rows} new member${done.imported_rows === 1 ? "" : "s"} added.`);
++      navigate(back);
+     } catch (e) {
+-      feedback.error(e instanceof Error ? e.message : "Couldn't send.");
++      feedback.error(e instanceof Error ? e.message : "Couldn't add the members.");
+     }
+   }
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1240 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
+         <Link component={RouterLink} to={back} underline="hover" color="inherit">{b.employer ?? "Members"}</Link>
+@@ -56,15 +56,19 @@ export function PoImportPage() {
+       {b.status === "validated" ? (
+         <Alert severity={bad ? "warning" : "success"}>
+           {b.valid_rows} of {b.total_rows} row{b.total_rows === 1 ? "" : "s"} can be added.
+-          {bad > 0 && ` ${bad} need${bad === 1 ? "s" : ""} fixing — download them, fix and upload again; send the good rows now or after.`}
++          {bad > 0 && ` ${bad} need${bad === 1 ? "s" : ""} fixing — download them, fix and upload again; add the good rows now or after.`}
+         </Alert>
+       ) : (
+-        <Alert severity="info">This upload has been sent ({b.status.replace("_", " ")}). See Requests for the outcome.</Alert>
++        <Alert severity={b.status === "imported" ? "success" : "info"}>
++          {b.status === "imported"
++            ? `${b.imported_rows} member${b.imported_rows === 1 ? "" : "s"} added from this upload.`
++            : `This upload is ${b.status.replace("_", " ")}.`}
++        </Alert>
+       )}
+       <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+         {b.can_submit && (
+           <Button variant="contained" onClick={go} disabled={send.isPending}>
+-            {send.isPending ? "Sending…" : `Send ${b.valid_rows} for approval`}
++            {send.isPending ? "Adding…" : `Add ${b.valid_rows} member${b.valid_rows === 1 ? "" : "s"}`}
+           </Button>
+         )}
+         {bad > 0 && <Button variant="outlined" onClick={() => downloadImportErrors(b.id).catch((e) => feedback.error(e.message))}>Download the rows to fix</Button>}
+diff --git a/frontend/src/routes/po/PoKycPage.tsx b/frontend/src/routes/po/PoKycPage.tsx
+index 1089f7c..0cde1e6 100644
+--- a/frontend/src/routes/po/PoKycPage.tsx
++++ b/frontend/src/routes/po/PoKycPage.tsx
+@@ -42,7 +42,7 @@ export function PoKycPage() {
+   }
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/po" underline="hover" color="inherit">
+           My schemes
+diff --git a/frontend/src/routes/po/PoMemberPage.tsx b/frontend/src/routes/po/PoMemberPage.tsx
+index 9900e38..c753ba5 100644
+--- a/frontend/src/routes/po/PoMemberPage.tsx
++++ b/frontend/src/routes/po/PoMemberPage.tsx
+@@ -135,7 +135,7 @@ export function PoMemberPage() {
+   const waiting = m.requests.some((r) => r.status === "pending");
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
+         <Link component={RouterLink} to={schemePath(m.scheme_id, "members")} underline="hover" color="inherit">{m.scheme_name}</Link>
+diff --git a/frontend/src/routes/po/PoMembers.tsx b/frontend/src/routes/po/PoMembers.tsx
+index d7bd13d..29648ae 100644
+--- a/frontend/src/routes/po/PoMembers.tsx
++++ b/frontend/src/routes/po/PoMembers.tsx
+@@ -31,7 +31,6 @@ import { usePortalCategories, usePortalMemberRequest, usePortalMembers } from ".
+ import { useListRows } from "../../queries/setup";
+ import { formatDate, todayIso } from "../../utils/date";
+ import { formatMoney } from "../../utils/format";
+-import { schemePath } from "./PoSchemePage";
+ 
+ const blank = {
+   first_name: "", other_names: "", last_name: "", gender: "", date_of_birth: "", nationality: "MW", id_type: "", id_number: "",
+@@ -58,16 +57,16 @@ function NewMemberDialog({ schemeId, onClose }: { schemeId: string; onClose: ()
+     setError(null);
+     const opt = (s: string) => s.trim() || null;
+     try {
+-      await send.mutateAsync({
++      const added = await send.mutateAsync({
+         first_name: v.first_name.trim(), other_names: opt(v.other_names), last_name: v.last_name.trim(), gender: v.gender, date_of_birth: v.date_of_birth,
+         nationality: opt(v.nationality), id_type: opt(v.id_type), id_number: opt(v.id_number), employee_no: opt(v.employee_no), category_id: category,
+         date_joined_employer: v.date_joined_employer, date_joined_fund: v.date_joined_fund, mobile: opt(v.mobile), email: opt(v.email),
+         physical_address: opt(v.physical_address), basic_salary: v.basic_salary.replace(/,/g, "").trim(),
+       });
+-      feedback.success(`${v.first_name} ${v.last_name} sent for approval — you'll be told when the member is added.`);
+-      navigate(schemePath(schemeId, "requests"));
++      feedback.success(`${added.full_name} added — account number ${added.account_code}.`);
++      navigate(`/po/members/${added.id}`);
+     } catch (e) {
+-      setError(e instanceof Error ? e.message : "Couldn't send the application.");
++      setError(e instanceof Error ? e.message : "Couldn't add the member.");
+     }
+   }
+ 
+@@ -138,7 +137,7 @@ function NewMemberDialog({ schemeId, onClose }: { schemeId: string; onClose: ()
+       <DialogActions sx={{ px: 3, pb: 2 }}>
+         <Button onClick={onClose}>Cancel</Button>
+         <Button variant="contained" onClick={go} disabled={!ready || send.isPending}>
+-          {send.isPending ? "Sending…" : "Send for approval"}
++          {send.isPending ? "Adding…" : "Add member"}
+         </Button>
+       </DialogActions>
+     </Dialog>
+diff --git a/frontend/src/routes/po/PoPaymentPage.tsx b/frontend/src/routes/po/PoPaymentPage.tsx
+index 79ae6a8..f208a84 100644
+--- a/frontend/src/routes/po/PoPaymentPage.tsx
++++ b/frontend/src/routes/po/PoPaymentPage.tsx
+@@ -51,7 +51,7 @@ export function PoPaymentPage() {
+   }
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
+         <Link component={RouterLink} to={schemePath(p.scheme_id)} underline="hover" color="inherit">{p.scheme_name}</Link>
+diff --git a/frontend/src/routes/po/PoRequests.tsx b/frontend/src/routes/po/PoRequests.tsx
+index aaca851..85cea9a 100644
+--- a/frontend/src/routes/po/PoRequests.tsx
++++ b/frontend/src/routes/po/PoRequests.tsx
+@@ -78,7 +78,7 @@ export function PoRequestPage() {
+   if (query.error || !query.data) return <Alert severity="error">{query.error?.message ?? "Request not found"}</Alert>;
+   const r = query.data;
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 760 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
+         <Typography color="text.primary">{r.kind_label}</Typography>
+diff --git a/frontend/src/routes/po/PoSchedulePage.tsx b/frontend/src/routes/po/PoSchedulePage.tsx
+index b6e7c8c..5942588 100644
+--- a/frontend/src/routes/po/PoSchedulePage.tsx
++++ b/frontend/src/routes/po/PoSchedulePage.tsx
+@@ -77,7 +77,7 @@ export function PoSchedulePage() {
+   }
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1240 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
+         {scheme && <Link component={RouterLink} to={back} underline="hover" color="inherit">{scheme.name}</Link>}
+diff --git a/frontend/src/routes/po/PoSchemePage.tsx b/frontend/src/routes/po/PoSchemePage.tsx
+index 57f4943..db59514 100644
+--- a/frontend/src/routes/po/PoSchemePage.tsx
++++ b/frontend/src/routes/po/PoSchemePage.tsx
+@@ -47,7 +47,7 @@ export function PoSchemePage() {
+   if (!scheme) return <Alert severity="error">This employer isn't linked to your sign-in.</Alert>;
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/po" underline="hover" color="inherit">
+           My schemes
+diff --git a/frontend/src/routes/staff/approvals/ApprovalsPage.tsx b/frontend/src/routes/staff/approvals/ApprovalsPage.tsx
+index e510c33..162f2aa 100644
+--- a/frontend/src/routes/staff/approvals/ApprovalsPage.tsx
++++ b/frontend/src/routes/staff/approvals/ApprovalsPage.tsx
+@@ -121,7 +121,10 @@ function ApprovalDialog({ approval, onClose }: { approval: Approval; onClose: ()
+       feedback.success(action === "approve" ? "Approved — the change has been applied." : action === "reject" ? "Rejected." : "Request withdrawn.");
+       onClose();
+     } catch (e) {
+-      setError(e instanceof Error ? e.message : "Something went wrong.");
++      // Also as a message: on a long request the inline alert is below the fold (UAT-006).
++      const message = e instanceof Error ? e.message : "Something went wrong.";
++      setError(message);
++      feedback.error(message);
+     }
+   }
+ 
+diff --git a/frontend/src/routes/staff/enquiries/EnquiryPage.tsx b/frontend/src/routes/staff/enquiries/EnquiryPage.tsx
+index dd91eb1..47afb36 100644
+--- a/frontend/src/routes/staff/enquiries/EnquiryPage.tsx
++++ b/frontend/src/routes/staff/enquiries/EnquiryPage.tsx
+@@ -310,7 +310,7 @@ export function EnquiryPage() {
+   const pdfKind: Partial<Record<EnquiryTab, DocKind>> = { statement: "client", history: "client", trail: "trail", contributions: "contributions", voluntary: "voluntary" };
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1240 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/enquiries" underline="hover" color="inherit">Enquiries</Link>
+         <Typography color="text.primary">{s.account_code}</Typography>
+diff --git a/frontend/src/routes/staff/funds/BonusRunPage.tsx b/frontend/src/routes/staff/funds/BonusRunPage.tsx
+index feeb6fd..8046d65 100644
+--- a/frontend/src/routes/staff/funds/BonusRunPage.tsx
++++ b/frontend/src/routes/staff/funds/BonusRunPage.tsx
+@@ -105,7 +105,7 @@ export function BonusRunPage() {
+   const reversible = new Set(run.lines.filter((l) => !l.reversed && Number(l.amount) !== 0).map((l) => l.member_id));
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1200 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to={`/funds/${fundId}?tab=bonus`} underline="hover" color="inherit">
+           {run.fund_code} bonus
+diff --git a/frontend/src/routes/staff/kyc/KycReview.tsx b/frontend/src/routes/staff/kyc/KycReview.tsx
+index f26d56b..3e86b80 100644
+--- a/frontend/src/routes/staff/kyc/KycReview.tsx
++++ b/frontend/src/routes/staff/kyc/KycReview.tsx
+@@ -263,15 +263,39 @@ export function KycReview({ app }: { app: KycApplication }) {
+         </Stack>
+       </Paper>
+ 
+-      <Typography variant="h6" component="h2">
+-        Documents
+-      </Typography>
+-      <KycDocuments app={app} mode={app.can_review ? "review" : "view"} />
+-
+-      <Typography variant="h6" component="h2">
+-        Details
+-      </Typography>
+-      <KycAnswers app={app} />
++      {/* Wide screens: the answers on the left, the documents on the right and kept in view while the
++          reviewer scrolls the answers. Narrow screens: documents first, then the answers. */}
++      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 7fr) minmax(0, 5fr)" }, gap: 2, alignItems: "start" }}>
++        <Stack spacing={1.5} sx={{ order: { xs: 2, lg: 1 }, "& dl": { gridTemplateColumns: { lg: "1fr 1fr" } } }}>
++          <Typography variant="h6" component="h2">
++            Details
++          </Typography>
++          <KycAnswers app={app} />
++        </Stack>
++        <Stack
++          spacing={1.5}
++          sx={{
++            order: { xs: 1, lg: 2 },
++            position: { lg: "sticky" },
++            top: { lg: 80 },
++            maxHeight: { lg: "calc(100vh - 96px)" },
++            overflowY: { lg: "auto" },
++            pr: { lg: 0.5 },
++          }}
++        >
++          <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline", gap: 1 }}>
++            <Typography variant="h6" component="h2">
++              Documents
++            </Typography>
++            {app.slots.length > 0 && (
++              <Typography variant="body2" color="text.secondary">
++                {app.slots.filter((s) => s.document?.review_status === "accepted").length} of {app.slots.length} accepted
++              </Typography>
++            )}
++          </Stack>
++          <KycDocuments app={app} mode={app.can_review ? "review" : "view"} />
++        </Stack>
++      </Box>
+ 
+       {(app.can_review || app.can_senior_decide) && (
+         <Paper sx={{ p: 2, position: "sticky", bottom: 0, zIndex: 1 }} elevation={3}>
+diff --git a/frontend/src/routes/staff/onboarding/ApplicationReviewPage.tsx b/frontend/src/routes/staff/onboarding/ApplicationReviewPage.tsx
+index fec5502..05a3475 100644
+--- a/frontend/src/routes/staff/onboarding/ApplicationReviewPage.tsx
++++ b/frontend/src/routes/staff/onboarding/ApplicationReviewPage.tsx
+@@ -202,7 +202,7 @@ export function ApplicationReviewPage() {
+   }
+ 
+   return (
+-    <Stack spacing={2} sx={{ maxWidth: 1100 }}>
++    <Stack spacing={2}>
+       <Breadcrumbs>
+         <Link component={RouterLink} to="/onboarding?tab=applications" underline="hover" color="inherit">
+           Employer applications
+diff --git a/frontend/src/utils/date.ts b/frontend/src/utils/date.ts
+index 5750231..1c72aa1 100644
+--- a/frontend/src/utils/date.ts
++++ b/frontend/src/utils/date.ts
+@@ -1,5 +1,6 @@
+-// One date format everywhere in the app: "8 Oct 2026" (with ", 16:40" for
+-// genuine instants) — the month in words can't be misread as dd/MM vs MM/dd.
++// One date format everywhere in the app: dd/mm/yyyy, e.g. "08/10/2026" (with
++// ", 16:40" for genuine instants), as the business asked (UAT 2026-11-08).
++// Months on their own stay in words: "Oct 2026".
+ // A plain "yyyy-MM-dd" date-only string (e.g. a Term's start_date) is parsed
+ // from its components directly rather than via `new Date()`, since that
+ // string represents a calendar date, not a UTC instant — running it through
+@@ -15,11 +16,11 @@ export function formatDate(value?: string | null): string {
+   const dateOnlyMatch = DATE_ONLY.exec(value);
+   if (dateOnlyMatch) {
+     const [, yyyy, mm, dd] = dateOnlyMatch;
+-    return `${Number(dd)}${NBSP}${MONTHS[Number(mm) - 1]}${NBSP}${yyyy}`;
++    return `${dd}/${mm}/${yyyy}`;
+   }
+   const d = new Date(value);
+   if (Number.isNaN(d.getTime())) return "—";
+-  return `${d.getDate()}${NBSP}${MONTHS[d.getMonth()]}${NBSP}${d.getFullYear()}`;
++  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+ }
+ 
+ export function formatDateTime(value?: string | null): string {
+diff --git a/frontend/src/utils/format.test.ts b/frontend/src/utils/format.test.ts
+index 7a298ab..11f113f 100644
+--- a/frontend/src/utils/format.test.ts
++++ b/frontend/src/utils/format.test.ts
+@@ -62,17 +62,17 @@ describe("formatPhone", () => {
+ });
+ 
+ describe("formatDate", () => {
+-  it("reads day month-in-words year", () => {
+-    expect(formatDate("2026-10-02")).toBe(nb("2 Oct 2026"));
+-    expect(formatDate("2026-01-31")).toBe(nb("31 Jan 2026"));
++  it("reads dd/mm/yyyy", () => {
++    expect(formatDate("2026-10-02")).toBe("02/10/2026");
++    expect(formatDate("2026-01-31")).toBe("31/01/2026");
+   });
+   it("never shifts a calendar date by time zone", () => {
+-    expect(formatDate("2026-12-31")).toBe(nb("31 Dec 2026"));
++    expect(formatDate("2026-12-31")).toBe("31/12/2026");
+   });
+   it("reads instants in local (Malawi) time", () => {
+     // 22:30 UTC on 2 Oct is 00:30 on 3 Oct in Malawi (UTC+2)
+-    expect(formatDate("2026-10-02T22:30:00Z")).toBe(nb("3 Oct 2026"));
+-    expect(formatDateTime("2026-10-02T22:30:00Z")).toBe(`${nb("3 Oct 2026")}, 00:30`);
++    expect(formatDate("2026-10-02T22:30:00Z")).toBe("03/10/2026");
++    expect(formatDateTime("2026-10-02T22:30:00Z")).toBe("03/10/2026, 00:30");
+   });
+   it("shows a dash for missing or bad values", () => {
+     expect(formatDate(null)).toBe("—");

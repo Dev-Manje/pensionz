@@ -679,3 +679,25 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
   the user). Sample UAT members have no email, so they can't be invited or register; only members created in testing can (S10 / Chifundo). The 73-test tracker's
   status colours don't show (conditional fill uses fgColor; the new tracker uses bgColor), not yet fixed. The user asked for the member portal in the test for a 360 experience: Scenario 3 (10 tests) added to the main journey guide and tracker, clicked through on real
   screens on a throwaway copy of UAT with no defects. **Resume here:** rebuild the guide if it was open in Word (`python -X utf8 -B docs/uat/pack/build_journey.py`); run the sessions.
+- 2026-11-08 — **UAT session 1 (main journey).** Docs fixed first: main journey guide v1.2 (Scenario 3), 73-test pack v1.2
+  (tracker colours fixed: conditional fills use bgColor; S07-01 "Start", S07-02 proof after the notice). Claims stay in
+  Phase 8 (user). **Tests 1.1–1.6 passed** (recorded by the user in the main journey tracker; 1.2: the first sign-in code
+  wasn't seen, a second was requested). Defects/changes (all in `docs/uat/defects.md` and the tracker's Defects sheet):
+  UAT-005 date pickers for first contribution month / due date, due date defaults to the last day of the following month
+  (day 31 = last day) — live, re-tested; UAT-007 the scheme table still allowed due days 1–28 (migration `a3d91e5c7f20`,
+  applied to UAT and dev) — live, re-tested; UAT-006 approval errors hidden below the fold; UAT-008 full-width screens;
+  UAT-009 dd/mm/yyyy everywhere (screens, PDFs, emails, messages; months stay "Oct 2026"); UAT-010 KYC review split
+  (details left, documents right). Decided: officers add members without a checker, duplicates refused (see the decision
+  above), and the remittance redesign (see the task above). Host note: during UAT the web app is a Vite dev server on
+  the main tree, so changes are built and tested in a worktree and applied when the tester pauses.
+  **Not yet live — saved as `docs/uat/pending-uat-006-008-009-010-members.patch`** (UAT-006, 008, 009, 010 and officers
+  adding members without approval; 45 files; pytest 330 + the member tests passed, vitest 43 passed, screens checked on a
+  throwaway copy at 1920/1440/390). The UAT guides already describe the patched behaviour (test 1.7, S05-01..03, dates).
+  **Resume here:** (1) start UAT if stopped (`C:\x\htdocs\pensionz\uat-local.ps1 start -Address localhost`); (2) with the
+  tester's OK, `git apply docs/uat/pending-uat-006-008-009-010-members.patch`, delete the patch file, restart UAT
+  (`uat-local.ps1 stop -Address localhost` then `start`), run pytest + vitest, commit, and mark UAT-006/008/009/010
+  "Fixed — awaiting re-test" → live; (3) start the error watch (`docs/uat/pack/uat_watch.sh` as a Monitor); (4) the user
+  continues at **main journey test 1.7** (Kapiri has no members yet; expect UMB01000017–019); (5) **stop after 1.7** —
+  tests 1.8 onwards wait for the **remittance redesign** task above, which is the next build (needs migrations: per-employer
+  GLA/brokerage/admin % of salary, schedule columns + status, submission type normal/arrears over several months, combined
+  3-step submission, fee postings to insurer/broker/administrator), then rewrite tests 1.8–1.11 and S07 in both guides.
