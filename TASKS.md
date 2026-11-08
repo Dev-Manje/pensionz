@@ -514,6 +514,23 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
       screen for admins and auditors, IP on every audit event, 12-character password policy, alert to all administrators when
       one is added. Existing passwords aren't forced to change. Not built: staff sign-in codes (FR-SEC-004), database-level
       protection of `audit_event`. Tests S11-09 to S11-11 added to the guide and tracker.
+- [x] **Decision 2026-11-08 (user, main journey 1.7):** principal officers add members (one by one and by upload)
+      **without a checker**; a possible duplicate (same ID, or same name and date of birth) is refused, not warned.
+      Staff additions, salary changes and exit notices stay maker-checker. "All the documentation regarding members is
+      handled by the PO; only the contributions/remittance need to be checked."
+- [ ] **Remittance redesign (decided 2026-11-08, user, main journey 1.8/1.9)** — build before tests 1.8 onwards:
+      - One submission in 3 steps: **schedule** (spreadsheet or on screen) → **payment** details + proof of payment →
+        **new members' documents** (one combined file is fine); one code, one submission, one acknowledgement. A separate
+        "payment only" notice stays for odd cases (one payment for several months, a late part-payment).
+      - Submission **type**: *Normal* (the month due) or *Arrears* — arrears can cover **several earlier months** at once.
+      - Schedule layout as the user's sample: Ser No, Member, Scheme, Monthly salary, EE, ER, AVC, **GLA, Brokerage,
+        Admin** (each a % of monthly salary), Total, **Status**. Rates row above the headings.
+      - GLA / brokerage / admin rates set **per employer** (effective-dated, maker-checker), prefilled like EE/ER.
+      - **Status** worked out by the system: NEW = joined this month, AMEND = salary or details changed this month,
+        ACTIVE = no change.
+      - Checked by the **contributions team** (officer confirms against bank, checker approves), as in 1.10/1.11.
+      - Allocation: only EE, ER and AVC credited to members; **GLA → premium owed to the insurer, brokerage → owed to
+        the broker, admin → administrator's fee income**.
 - [ ] UAT session(s) run with the user; every scenario marked pass / fail / not tested.
 - [ ] Fix UAT defects (each fix verified with `pz-verify` and re-tested in its scenario).
 - [ ] **UAT sign-off from the user** — only then start Phase 8.

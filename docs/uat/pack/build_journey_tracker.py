@@ -24,12 +24,29 @@ SCENARIOS = (("Scenario 1: new officer to printed statements", J.SCENARIO_1), ("
 RESULT_COLOURS = {"Pass": "C6EFCE", "Fail": "FFC7CE", "Blocked": "FFEB9C", "Not tested": "EDEDED"}
 SEVERITIES = ("Critical", "High", "Medium", "Low")
 DEFECT_ROWS = 60
-# (id, date raised, test, title, severity, fixed, notes): found while preparing the guide, fixed, not yet re-tested by the user.
+# (id, raised, raised by, test, title, expected, actual, severity, status, fixed on, notes).
+D7, D8 = date(2026, 11, 7), date(2026, 11, 8)
+RTR = "Fixed - ready to retest"
 FIXED = (
-    ("UAT-003", "Test 1.13", "Statement of contributions showed amounts before fees as credited", "Credited to members: Kapiri 177,300.00, Chifundo Phiri 73,875.00.",
-     "180,000.00 and 75,000.00.", "High", "Also re-tested by Test 2.5 (Nkhata Bay)."),
-    ("UAT-002", "Test 2.5", "\"Age of the overdue amount\" repeated on the arrears statement", "It appears once.", "It repeated after each \"Not due yet\" line.", "Medium", ""),
-    ("UAT-004", "Test 1.14", "Reference split across two lines on the client statement", "KAPIR01-202610 on one line.", "KAPIR01-20261 / 0.", "Low", "The transaction trail had the same narrow column."),
+    ("UAT-003", D7, "Dry run", "Test 1.13", "Statement of contributions showed amounts before fees as credited",
+     "Credited to members: Kapiri 177,300.00, Chifundo Phiri 73,875.00.", "180,000.00 and 75,000.00.", "High", RTR, D7, "Also re-tested by Test 2.5 (Nkhata Bay)."),
+    ("UAT-002", D7, "Dry run", "Test 2.5", "\"Age of the overdue amount\" repeated on the arrears statement", "It appears once.",
+     "It repeated after each \"Not due yet\" line.", "Medium", RTR, D7, ""),
+    ("UAT-004", D7, "Dry run", "Test 1.14", "Reference split across two lines on the client statement", "KAPIR01-202610 on one line.",
+     "KAPIR01-20261 / 0.", "Low", RTR, D7, "The transaction trail had the same narrow column."),
+    ("UAT-005", D8, "Tester", "Test 1.3", "First contribution month and due day weren't date pickers",
+     "Both picked from a calendar; due date defaults to the last day of the following month.", "A month box and a day number 1-28.",
+     "Medium", "Closed", D8, "Re-tested in Test 1.3 on 08/11/2026."),
+    ("UAT-006", D8, "Tester", "Test 1.6", "Approve showed no error when the approval failed",
+     "A visible error message.", "The button showed Saving… then nothing; the error was below the fold.", "Medium", RTR, D8, ""),
+    ("UAT-007", D8, "Tester", "Test 1.6", "Approving the employer failed: due day 31 not allowed in the database",
+     "Employer created.", "Server error.", "High", "Closed", D8, "Re-tested in Test 1.6 on 08/11/2026."),
+    ("UAT-008", D8, "Tester", "", "Screens didn't use the full width", "Pages fill the screen.", "Empty space on the right of most pages.",
+     "Low", RTR, D8, "Change requested by the tester."),
+    ("UAT-009", D8, "Tester", "", "Dates not in dd/mm/yyyy", "dd/mm/yyyy on screens, PDFs and emails.", "e.g. 14 Nov 2026.",
+     "Low", RTR, D8, "Change requested by the tester."),
+    ("UAT-010", D8, "Tester", "Test 1.5", "KYC review: details and documents side by side", "Details left, documents right.",
+     "Documents above the details.", "Low", RTR, D8, "Change requested by the tester."),
 )
 
 
@@ -67,7 +84,7 @@ def build(path):
         ("", ""),
         ("How to use", ""),
         ("1", "Test cases: for each test fill in Tester, Date, Result, Remarks and Defect ID (the yellow cells). After a fix, fill in Retest result and date."),
-        ("2", "Defects: one row per problem. UAT-002, UAT-003 and UAT-004 are already listed, fixed and waiting for your re-test. Close them when their tests pass."),
+        ("2", "Defects: one row per problem. Those found so far are already listed; close each one when its test passes again."),
         ("3", "Dashboard: updates by itself. Don't type on it."),
         ("4", "Reference: logins, member details and the known answers from the guide."),
         ("5", "Result: complete it when you finish."),
@@ -121,8 +138,9 @@ def build(path):
     for r in range(4, def_last + 1):
         for col in range(1, 15):
             cell(df, r, col, fill=B.INPUT_FILL, fmt="dd/mm/yyyy" if col in (2, 11, 13) else None)
-    for r, (did, test, title, expected, actual, severity, note) in enumerate(FIXED, 4):
-        for col, v in ((1, did), (2, date(2026, 11, 7)), (3, "Dry run"), (4, test), (5, title), (7, expected), (8, actual), (9, severity), (10, "Fixed - ready to retest"), (11, date(2026, 11, 7)), (14, note)):
+    for r, (did, raised, by, test, title, expected, actual, severity, state, fixed_on, note) in enumerate(FIXED, 4):
+        for col, v in ((1, did), (2, raised), (3, by), (4, test or None), (5, title), (7, expected), (8, actual), (9, severity), (10, state),
+                       (11, fixed_on), (14, note or None)):
             df.cell(row=r, column=col, value=v)
     for formula, rng in ((f"='Test cases'!$A${first}:$A${last}", f"D4:D{def_last}"), ('"' + ",".join(SEVERITIES) + '"', f"I4:I{def_last}"),
                          ('"Open,In progress,Fixed - ready to retest,Closed,Rejected,Deferred"', f"J4:J{def_last}")):
