@@ -181,4 +181,4 @@ def test_raising_a_minimum_lists_categories_that_fall_below(client, db, maker, c
     response = client.post("/api/v1/regulatory/parameters/min_employer_contribution_pct/versions", headers=auth_headers(maker),
                            json={"value": "12", "effective_from": "2027-07-01"})
     assert response.status_code == 202
-    assert response.json()["payload"]["categories_below_new_minimum"] == ["EMP01/STF (10% from 1 Jan 2026)"]
+    assert response.json()["payload"]["categories_below_new_minimum"] == ["EMP01/STF (10% from 01/01/2026)"]

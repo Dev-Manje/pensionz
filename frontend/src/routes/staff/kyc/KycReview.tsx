@@ -263,15 +263,39 @@ export function KycReview({ app }: { app: KycApplication }) {
         </Stack>
       </Paper>
 
-      <Typography variant="h6" component="h2">
-        Documents
-      </Typography>
-      <KycDocuments app={app} mode={app.can_review ? "review" : "view"} />
-
-      <Typography variant="h6" component="h2">
-        Details
-      </Typography>
-      <KycAnswers app={app} />
+      {/* Wide screens: the answers on the left, the documents on the right and kept in view while the
+          reviewer scrolls the answers. Narrow screens: documents first, then the answers. */}
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 7fr) minmax(0, 5fr)" }, gap: 2, alignItems: "start" }}>
+        <Stack spacing={1.5} sx={{ order: { xs: 2, lg: 1 }, "& dl": { gridTemplateColumns: { lg: "1fr 1fr" } } }}>
+          <Typography variant="h6" component="h2">
+            Details
+          </Typography>
+          <KycAnswers app={app} />
+        </Stack>
+        <Stack
+          spacing={1.5}
+          sx={{
+            order: { xs: 1, lg: 2 },
+            position: { lg: "sticky" },
+            top: { lg: 80 },
+            maxHeight: { lg: "calc(100vh - 96px)" },
+            overflowY: { lg: "auto" },
+            pr: { lg: 0.5 },
+          }}
+        >
+          <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline", gap: 1 }}>
+            <Typography variant="h6" component="h2">
+              Documents
+            </Typography>
+            {app.slots.length > 0 && (
+              <Typography variant="body2" color="text.secondary">
+                {app.slots.filter((s) => s.document?.review_status === "accepted").length} of {app.slots.length} accepted
+              </Typography>
+            )}
+          </Stack>
+          <KycDocuments app={app} mode={app.can_review ? "review" : "view"} />
+        </Stack>
+      </Box>
 
       {(app.can_review || app.can_senior_decide) && (
         <Paper sx={{ p: 2, position: "sticky", bottom: 0, zIndex: 1 }} elevation={3}>

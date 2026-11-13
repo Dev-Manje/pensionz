@@ -133,7 +133,7 @@ def recent_activity(db: Session, scheme_ids: list[uuid.UUID], as_at: date) -> li
         month = f" for {periods.label(r.contribution_month)}" if r.contribution_month else ""
         if r.source == ReceiptSource.portal_notice:
             add(r.created_at, r.scheme_id, "notice_sent", f"Payment notice {r.notice_number} sent{month}",
-                f"{receipts.money_label(r.notified_amount)} paid on {r.payment_date.day} {r.payment_date:%b %Y}", f"/po/remittances/{r.id}")
+                f"{receipts.money_label(r.notified_amount)} paid on {r.payment_date:%d/%m/%Y}", f"/po/remittances/{r.id}")
         if r.status == ReceiptStatus.confirmed:
             add(r.confirmed_at, r.scheme_id, "payment_confirmed", f"Payment received — receipt {r.receipt_number}",
                 f"{receipts.money_label(r.amount)}{month}", f"/po/remittances/{r.id}")

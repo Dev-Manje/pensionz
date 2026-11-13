@@ -135,7 +135,7 @@ export function PoMemberPage() {
   const waiting = m.requests.some((r) => r.status === "pending");
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
         <Link component={RouterLink} to={schemePath(m.scheme_id, "members")} underline="hover" color="inherit">{m.scheme_name}</Link>

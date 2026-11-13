@@ -20,7 +20,7 @@ import { usePortalImport, usePortalMemberRequest } from "../../queries/po";
 import { schemePath } from "./PoSchemePage";
 
 // A checked bulk upload of new members: every row's problems, the errors spreadsheet
-// to fix and upload again, and sending the valid rows for approval.
+// to fix and upload again, and adding the valid rows (at once — no checker, UAT 2026-11-08).
 export function PoImportPage() {
   const { importId } = useParams();
   const navigate = useNavigate();
@@ -37,16 +37,16 @@ export function PoImportPage() {
 
   async function go() {
     try {
-      await send.mutateAsync(b.id);
-      feedback.success(`${b.valid_rows} new member${b.valid_rows === 1 ? "" : "s"} sent for approval.`);
-      navigate(b.scheme_id ? schemePath(b.scheme_id, "requests") : "/po");
+      const done = await send.mutateAsync(b.id);
+      feedback.success(`${done.imported_rows} new member${done.imported_rows === 1 ? "" : "s"} added.`);
+      navigate(back);
     } catch (e) {
-      feedback.error(e instanceof Error ? e.message : "Couldn't send.");
+      feedback.error(e instanceof Error ? e.message : "Couldn't add the members.");
     }
   }
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1240 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
         <Link component={RouterLink} to={back} underline="hover" color="inherit">{b.employer ?? "Members"}</Link>
@@ -56,15 +56,19 @@ export function PoImportPage() {
       {b.status === "validated" ? (
         <Alert severity={bad ? "warning" : "success"}>
           {b.valid_rows} of {b.total_rows} row{b.total_rows === 1 ? "" : "s"} can be added.
-          {bad > 0 && ` ${bad} need${bad === 1 ? "s" : ""} fixing — download them, fix and upload again; send the good rows now or after.`}
+          {bad > 0 && ` ${bad} need${bad === 1 ? "s" : ""} fixing — download them, fix and upload again; add the good rows now or after.`}
         </Alert>
       ) : (
-        <Alert severity="info">This upload has been sent ({b.status.replace("_", " ")}). See Requests for the outcome.</Alert>
+        <Alert severity={b.status === "imported" ? "success" : "info"}>
+          {b.status === "imported"
+            ? `${b.imported_rows} member${b.imported_rows === 1 ? "" : "s"} added from this upload.`
+            : `This upload is ${b.status.replace("_", " ")}.`}
+        </Alert>
       )}
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
         {b.can_submit && (
           <Button variant="contained" onClick={go} disabled={send.isPending}>
-            {send.isPending ? "Sending…" : `Send ${b.valid_rows} for approval`}
+            {send.isPending ? "Adding…" : `Add ${b.valid_rows} member${b.valid_rows === 1 ? "" : "s"}`}
           </Button>
         )}
         {bad > 0 && <Button variant="outlined" onClick={() => downloadImportErrors(b.id).catch((e) => feedback.error(e.message))}>Download the rows to fix</Button>}

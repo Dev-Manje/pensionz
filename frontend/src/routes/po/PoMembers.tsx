@@ -31,7 +31,6 @@ import { usePortalCategories, usePortalMemberRequest, usePortalMembers } from ".
 import { useListRows } from "../../queries/setup";
 import { formatDate, todayIso } from "../../utils/date";
 import { formatMoney } from "../../utils/format";
-import { schemePath } from "./PoSchemePage";
 
 const blank = {
   first_name: "", other_names: "", last_name: "", gender: "", date_of_birth: "", nationality: "MW", id_type: "", id_number: "",
@@ -58,16 +57,16 @@ function NewMemberDialog({ schemeId, onClose }: { schemeId: string; onClose: () 
     setError(null);
     const opt = (s: string) => s.trim() || null;
     try {
-      await send.mutateAsync({
+      const added = await send.mutateAsync({
         first_name: v.first_name.trim(), other_names: opt(v.other_names), last_name: v.last_name.trim(), gender: v.gender, date_of_birth: v.date_of_birth,
         nationality: opt(v.nationality), id_type: opt(v.id_type), id_number: opt(v.id_number), employee_no: opt(v.employee_no), category_id: category,
         date_joined_employer: v.date_joined_employer, date_joined_fund: v.date_joined_fund, mobile: opt(v.mobile), email: opt(v.email),
         physical_address: opt(v.physical_address), basic_salary: v.basic_salary.replace(/,/g, "").trim(),
       });
-      feedback.success(`${v.first_name} ${v.last_name} sent for approval — you'll be told when the member is added.`);
-      navigate(schemePath(schemeId, "requests"));
+      feedback.success(`${added.full_name} added — account number ${added.account_code}.`);
+      navigate(`/po/members/${added.id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't send the application.");
+      setError(e instanceof Error ? e.message : "Couldn't add the member.");
     }
   }
 
@@ -138,7 +137,7 @@ function NewMemberDialog({ schemeId, onClose }: { schemeId: string; onClose: () 
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" onClick={go} disabled={!ready || send.isPending}>
-          {send.isPending ? "Sending…" : "Send for approval"}
+          {send.isPending ? "Adding…" : "Add member"}
         </Button>
       </DialogActions>
     </Dialog>

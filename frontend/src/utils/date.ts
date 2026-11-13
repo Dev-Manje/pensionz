@@ -1,5 +1,6 @@
-// One date format everywhere in the app: "8 Oct 2026" (with ", 16:40" for
-// genuine instants) — the month in words can't be misread as dd/MM vs MM/dd.
+// One date format everywhere in the app: dd/mm/yyyy, e.g. "08/10/2026" (with
+// ", 16:40" for genuine instants), as the business asked (UAT 2026-11-08).
+// Months on their own stay in words: "Oct 2026".
 // A plain "yyyy-MM-dd" date-only string (e.g. a Term's start_date) is parsed
 // from its components directly rather than via `new Date()`, since that
 // string represents a calendar date, not a UTC instant — running it through
@@ -15,11 +16,11 @@ export function formatDate(value?: string | null): string {
   const dateOnlyMatch = DATE_ONLY.exec(value);
   if (dateOnlyMatch) {
     const [, yyyy, mm, dd] = dateOnlyMatch;
-    return `${Number(dd)}${NBSP}${MONTHS[Number(mm) - 1]}${NBSP}${yyyy}`;
+    return `${dd}/${mm}/${yyyy}`;
   }
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
-  return `${d.getDate()}${NBSP}${MONTHS[d.getMonth()]}${NBSP}${d.getFullYear()}`;
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 }
 
 export function formatDateTime(value?: string | null): string {

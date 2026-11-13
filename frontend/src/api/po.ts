@@ -98,7 +98,9 @@ export const getPortalMember = (id: string) => apiFetch<PortalMemberDetail>(`/po
 
 const post = <T,>(path: string, body: unknown) => apiFetch<T>(path, { method: "POST", body: JSON.stringify(body) });
 
-export const applyNewMember = (schemeId: string, body: NewMemberInput) => post<PortalRequest>(`/po/schemes/${schemeId}/members`, body);
+// Added at once — no checker (UAT 2026-11-08); refused if they look like a member already on record.
+export const applyNewMember = (schemeId: string, body: NewMemberInput) =>
+  post<{ id: string; account_code: string; full_name: string }>(`/po/schemes/${schemeId}/members`, body);
 export const requestSalaryChange = (memberId: string, body: { effective_from: string; basic_salary: string; pensionable_salary: string | null; note: string | null }) =>
   post<PortalRequest>(`/po/members/${memberId}/salary`, body);
 export const sendExitNotice = (memberId: string, body: { last_day: string; reason: string; note: string | null }) =>
@@ -118,7 +120,7 @@ export function uploadMemberList(schemeId: string, file: File) {
 
 export const getPortalImport = (id: string) => apiFetch<MemberImport>(`/po/member-imports/${id}`);
 export const downloadImportErrors = (id: string) => downloadFile(`/po/member-imports/${id}/errors`, "member-upload-errors.xlsx");
-export const submitPortalImport = (id: string) => apiFetch<PortalRequest>(`/po/member-imports/${id}/submit`, { method: "POST" });
+export const submitPortalImport = (id: string) => apiFetch<MemberImport>(`/po/member-imports/${id}/submit`, { method: "POST" });
 
 // ---- statements (PDF)
 

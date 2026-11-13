@@ -232,6 +232,12 @@ class PortalMemberOut(BaseModel):
     has_pending_request: bool
 
 
+class PortalNewMemberOut(BaseModel):
+    id: uuid.UUID
+    account_code: str
+    full_name: str
+
+
 class PortalRequestOut(BaseModel):
     id: uuid.UUID
     kind: str

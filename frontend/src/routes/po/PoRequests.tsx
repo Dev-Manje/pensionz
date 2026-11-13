@@ -78,7 +78,7 @@ export function PoRequestPage() {
   if (query.error || !query.data) return <Alert severity="error">{query.error?.message ?? "Request not found"}</Alert>;
   const r = query.data;
   return (
-    <Stack spacing={2} sx={{ maxWidth: 760 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
         <Typography color="text.primary">{r.kind_label}</Typography>

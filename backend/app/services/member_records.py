@@ -58,7 +58,7 @@ def _money(value: Decimal) -> str:
 
 
 def _date(value: date | None) -> str:
-    return value.strftime("%d %b %Y").lstrip("0") if value else "open"
+    return value.strftime("%d/%m/%Y") if value else "open"
 
 
 # ---- beneficiaries (FR-MEM-008)

@@ -56,7 +56,7 @@ def test_invoice_lists_expected_contributions_and_employer_fees(client, db, worl
     pdf = response.content
     assert b"30,000.00" in pdf and b"15,000.00" in pdf  # member totals (10,000 + 20,000; 5,000 + 10,000)
     assert b"45,000.00" in pdf and b"900.00" in pdf  # contributions; 2% employer fee
-    assert b"MWK 45,900.00" in pdf and b"EMP01-202610" in pdf and b"14 November 2026" in pdf
+    assert b"MWK 45,900.00" in pdf and b"EMP01-202610" in pdf and b"14/11/2026" in pdf
 
 
 def test_contribution_statement_months_and_members(client, db, world, officer):

@@ -2,10 +2,11 @@
 
 The officer sees HR-level facts only — who is on the scheme, employee number,
 category, status, dates and salary — never balances, beneficiaries, ID or bank
-numbers. Everything they change is a request a member checker approves, built
-by the staff services (`members.propose_new`, `member_records.propose_salary`,
-`members.propose_status`, the bulk upload in `io/member_import`), so the same
-checks apply. Each request is tagged with the employer (`_scheme_id`) and shown
+numbers. New members (one at a time or by upload) are added at once, without a
+checker (decided 2026-11-08, UAT): the same checks apply, a possible duplicate is
+refused, and the audit trail records the officer. Salary changes and exit notices
+are requests a member checker approves (`member_records.propose_salary`,
+`members.propose_status`). Each request is tagged with the employer (`_scheme_id`) and shown
 back to the officers as "Requests" with its outcome.
 
 Exit notice: the employer tells us a member has left (or died). It is a status
@@ -123,11 +124,10 @@ def categories(db: Session, scheme: Scheme) -> list[dict]:
 # ---- requests
 
 
-def new_member(db: Session, user: User, scheme: Scheme, data: dict, basic_salary: Decimal | None) -> ApprovalRequest:
+def new_member(db: Session, user: User, scheme: Scheme, data: dict, basic_salary: Decimal | None) -> Member:
     fund = db.get(Fund, scheme.fund_id)
     payload = MemberCreateIn(**{**data, "scheme_id": scheme.id, "account_code": None})
-    request = members.propose_new(db, user, fund, payload, first_salary=basic_salary)
-    return _tag(db, request, scheme)
+    return members.add_now(db, user, fund, payload, first_salary=basic_salary, source=f"Joined the fund (added by the employer, {PORTAL_TAG})")
 
 
 def salary_change(db: Session, user: User, member: Member, data: SalaryIn) -> ApprovalRequest:
@@ -146,7 +146,7 @@ def exit_notice(db: Session, user: User, member: Member, *, last_day: date, reas
     if to == member.status:
         raise HTTPException(status.HTTP_409_CONFLICT, "The member is already recorded as not contributing — ask us to start the claim")
     words = f"Employer exit notice: {EXIT_REASONS[reason].lower()}" + (" on " if reason == "died" else ", last working day ") + \
-        f"{last_day.day} {last_day:%b %Y}" + (f". {note.strip()}" if note and note.strip() else "")
+        f"{last_day:%d/%m/%Y}" + (f". {note.strip()}" if note and note.strip() else "")
     request = members.propose_status(db, user, member, StatusChangeIn(to_status=to, effective_date=last_day, reason=words[:1000]))
     request.payload = {**request.payload, "exit_reason": EXIT_REASONS[reason], "_exit_reason": reason,
                        "next_step": "Start the benefit claim"}
@@ -188,6 +188,5 @@ def require_import(db: Session, user: User, import_id: uuid.UUID) -> MemberImpor
     return batch
 
 
-def submit_import(db: Session, user: User, batch: MemberImport) -> ApprovalRequest:
-    request = member_import.submit(db, user, batch)
-    return _tag(db, request, db.get(Scheme, batch.scheme_id))
+def submit_import(db: Session, user: User, batch: MemberImport) -> MemberImport:
+    return member_import.import_now(db, user, batch)

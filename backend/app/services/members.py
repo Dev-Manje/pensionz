@@ -225,7 +225,7 @@ def readable(db: Session, values: dict, *, drop_empty: bool) -> dict:
         if key in CHOICE_LABELS and value:
             shown = CHOICE_LABELS[key].get(value, value)
         elif key in DATE_FIELDS and value:
-            shown = date.fromisoformat(str(value)).strftime("%d %b %Y").lstrip("0")
+            shown = date.fromisoformat(str(value)).strftime("%d/%m/%Y")
         if key == "regulatory_data":
             shown = "; ".join(f"{k}: {v}" for k, v in (value or {}).items()) or None
         elif isinstance(value, bool):
@@ -411,6 +411,41 @@ def propose_new(db: Session, maker: User, fund: Fund, data: MemberCreateIn, *, f
     return request
 
 
+def duplicate_problem(db: Session, data: MemberCreateIn) -> str | None:
+    """Why a member added without a checker is refused: they look like someone already on record."""
+    dups = find_duplicates(db, id_number=data.id_number, first_name=data.first_name, last_name=data.last_name, date_of_birth=data.date_of_birth)
+    if not dups:
+        return None
+    return ("This looks like a member already on record — " + "; ".join(_duplicate_lines(dups)) +
+            ". If it is a different person, ask your pension administrator to add them.")
+
+
+def add_now(db: Session, actor: User, fund: Fund, data: MemberCreateIn, *, first_salary: Decimal | None = None,
+            source: str = "Joined the fund") -> Member:
+    """Adds a member at once, without a checker — principal officers (decided 2026-11-08, UAT). The same checks
+    as a request apply, a possible duplicate is refused, and the audit trail records who added the member."""
+    if fund.status != FundStatus.active:
+        raise _bad("This fund isn't taking new members (it is closed to new members or wound up)")
+    if first_salary is not None and first_salary <= 0:
+        raise _bad("The salary must be more than zero")
+    d = {k: v for k, v in data.model_dump().items() if k in DETAIL_FIELDS}
+    _check_details(db, fund, d, None)
+    _check_employment(db, fund, data.scheme_id, data.category_id, data.date_joined_fund, data.date_of_birth, new=True)
+    if data.account_code:
+        _check_account_code(db, fund, data.account_code)
+    _check_against_pending(db, fund, d, data.account_code)
+    problem = duplicate_problem(db, data)
+    if problem:
+        raise HTTPException(status.HTTP_409_CONFLICT, problem)
+    member = create_member(db, fund, d, data.scheme_id, data.category_id, data.account_code, actor, None, joined_reason=source)
+    if first_salary is not None:
+        db.add(MemberSalary(member_id=member.id, effective_from=d.get("date_joined_employer") or d["date_joined_fund"], basic_salary=first_salary,
+                            pensionable_salary=first_salary, note="Given when the member was added", approved_by_user_id=actor.id))
+    db.commit()
+    db.refresh(member)
+    return member
+
+
 def propose_update(db: Session, maker: User, member: Member, data: MemberDetailsIn) -> ApprovalRequest:
     fund = db.get(Fund, member.fund_id)
     current = values_of(member)
@@ -488,7 +523,7 @@ def _check_move(db: Session, member: Member, data: MoveIn) -> AssignmentReason:
     current = current_assignment(db, member.id)
     start = current.effective_from if current else member.date_joined_fund
     if data.effective_date <= start:
-        raise _bad(f"The move must take effect after {start:%d %b %Y}, when the current employer and category started")
+        raise _bad(f"The move must take effect after {start:%d/%m/%Y}, when the current employer and category started")
     _check_employment(db, fund, data.scheme_id, data.category_id, data.effective_date, member.date_of_birth, new=False)
     scheme, category = db.get(Scheme, data.scheme_id), db.get(BenefitCategory, data.category_id)
     if scheme.status != SchemeStatus.active:
@@ -507,7 +542,7 @@ def propose_move(db: Session, maker: User, member: Member, data: MoveIn) -> Appr
         db, maker, KIND_MOVE, entity_type="member", entity_id=member.id,
         summary=f"{word} for {member.account_code} {member.full_name} to {names['scheme_id'].split(' — ')[0]} / {names['category_id'].split(' — ')[0]}",
         payload={"action": reason.value, "employer": names["scheme_id"], "category": names["category_id"],
-                 "effective_date": data.effective_date.strftime("%d %b %Y").lstrip("0"),
+                 "effective_date": data.effective_date.strftime("%d/%m/%Y"),
                  "employee_no": data.employee_no or member.employee_no, "reason": data.reason,
                  "_values": audit._jsonable(data.model_dump())},
         previous={"employer": now["scheme_id"], "category": now["category_id"], "effective_date": None,
@@ -550,8 +585,9 @@ def _apply_new(db: Session, request: ApprovalRequest, checker: User) -> None:
 
 
 def create_member(db: Session, fund: Fund, d: dict, scheme_id, category_id, code: str | None, checker: User,
-                  request: ApprovalRequest, *, joined_reason: str = "Joined the fund") -> Member:
-    """Creates an approved member with its first employer/category row and status. Checks must already have passed."""
+                  request: ApprovalRequest | None, *, joined_reason: str = "Joined the fund") -> Member:
+    """Creates a member with its first employer/category row and status. Checks must already have passed.
+    `checker` approved the request, or — with no request — added the member directly (officers, UAT 2026-11-08)."""
     if code:
         _check_account_code(db, fund, code)
     else:
@@ -563,8 +599,8 @@ def create_member(db: Session, fund: Fund, d: dict, scheme_id, category_id, code
     db.add(MemberAssignment(member_id=member.id, scheme_id=scheme_id, category_id=category_id, effective_from=d["date_joined_fund"],
                             reason=AssignmentReason.joined, approved_by_user_id=checker.id))
     db.add(MemberStatusChange(member_id=member.id, from_status=None, to_status=MemberStatus.active, effective_date=d["date_joined_fund"],
-                              reason=joined_reason, requested_by_user_id=request.initiated_by_user_id, approved_by_user_id=checker.id,
-                              approval_request_id=request.id))
+                              reason=joined_reason, requested_by_user_id=request.initiated_by_user_id if request else checker.id,
+                              approved_by_user_id=checker.id, approval_request_id=request.id if request else None))
     audit.record(db, checker.id, "member", member.id, "created", after={**values_of(member), "account_code": code}, fund_id=fund.id)
     notifications.notify_member_joined(db, member, fund.name)
     return member
@@ -661,7 +697,7 @@ def kyc_status(db: Session, party_id: uuid.UUID | None, *, as_of: date | None = 
             "application_id": app.id if app else None, "application_reference": app.reference if app else None}
     if party.kyc_review_due < as_of:
         return {**base, "state": "review_overdue", "label": "KYC review overdue",
-                "payment_block": f"The KYC review was due on {party.kyc_review_due:%d %b %Y} — refresh KYC before paying a benefit"}
+                "payment_block": f"The KYC review was due on {party.kyc_review_due:%d/%m/%Y} — refresh KYC before paying a benefit"}
     if app is not None:
         expired = db.execute(select(KycDocument).where(
             KycDocument.application_id == app.id, KycDocument.superseded.is_(False),
@@ -669,7 +705,7 @@ def kyc_status(db: Session, party_id: uuid.UUID | None, *, as_of: date | None = 
         ).limit(1)).scalar_one_or_none()
         if expired is not None:
             return {**base, "state": "document_expired", "label": "KYC document expired",
-                    "payment_block": f"A KYC document expired on {expired.expiry_date:%d %b %Y} — collect a current one before paying a benefit"}
+                    "payment_block": f"A KYC document expired on {expired.expiry_date:%d/%m/%Y} — collect a current one before paying a benefit"}
     return {**base, "state": "current", "label": "KYC current", "payment_block": None}
 
 

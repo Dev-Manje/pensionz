@@ -124,7 +124,7 @@ def _check_line(db: Session, schedule: ContributionSchedule, line: ContributionS
         if not members.allows(member.status, "contributions"):
             errors.append(f"{member.account_code} is {members.STATUS_LABELS[member.status].lower()} — contributions aren't accepted")
         if member.date_joined_fund > month_end(month):
-            errors.append(f"{member.account_code} joined on {member.date_joined_fund:%d %b %Y}, after this month")
+            errors.append(f"{member.account_code} joined on {member.date_joined_fund:%d/%m/%Y}, after this month")
         if member.id in seen:
             errors.append(f"{member.account_code} is already on row {seen[member.id]}")
         else:

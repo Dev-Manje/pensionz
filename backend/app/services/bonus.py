@@ -99,7 +99,7 @@ def propose_declaration(db: Session, maker: User, fund: Fund, *, kind: BonusKind
     request = approvals.submit(
         db, maker, "bonus_declaration", entity_type="bonus_declaration", entity_id=None,
         summary=f"{kind.value.capitalize()} bonus {rate.normalize():f}% a year for {fund.code}, "
-                f"{period_start:%d %b %Y} – {period_end:%d %b %Y}",
+                f"{period_start:%d/%m/%Y} – {period_end:%d/%m/%Y}",
         payload={"kind": kind.value, "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
                  "rate": f"{rate:f}", "components": comps, "resolution": resolution, "notes": notes},
         fund_id=fund.id,
@@ -327,7 +327,7 @@ def submit_run(db: Session, maker: User, run: BonusRun) -> ApprovalRequest:
         summary=f"Post {run.kind.value} bonus {run.reference} for {fund.code} ({declaration.reference}, "
                 f"{declaration.rate.normalize():f}% a year): {run.member_count} members",
         payload={"reference": run.reference, "declaration": declaration.reference, "rate": f"{declaration.rate.normalize():f}% a year",
-                 "period": f"{declaration.period_start:%d %b %Y} – {declaration.period_end:%d %b %Y}",
+                 "period": f"{declaration.period_start:%d/%m/%Y} – {declaration.period_end:%d/%m/%Y}",
                  "members": run.member_count, "bonus_credited": f"{run.total_credit:,.2f}", "bonus_reversed": f"{run.total_debit:,.2f}",
                  "posting_date": run.posting_date.isoformat()},
         fund_id=run.fund_id,
@@ -353,7 +353,7 @@ def _post_run(db: Session, request: ApprovalRequest, checker: User) -> None:
     postings = [ledger.MemberPosting(
         members[l.member_id], BONUS if l.amount > 0 else BONUS_REVERSAL, l.component, abs(l.amount), reference=run.reference,
         description=f"{run.kind.value.capitalize()} bonus {declaration.rate.normalize():f}% p.a. "
-                    f"{declaration.period_start:%d %b %Y} – {l.to_date:%d %b %Y}",
+                    f"{declaration.period_start:%d/%m/%Y} – {l.to_date:%d/%m/%Y}",
         contribution_month=tag,
     ) for l in posted_lines]
     entry, rows = ledger.post_member_transactions(

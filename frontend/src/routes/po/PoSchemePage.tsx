@@ -47,7 +47,7 @@ export function PoSchemePage() {
   if (!scheme) return <Alert severity="error">This employer isn't linked to your sign-in.</Alert>;
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to="/po" underline="hover" color="inherit">
           My schemes

@@ -29,7 +29,7 @@ export function NotificationsPage() {
   const pageCount = list.data ? Math.ceil(list.data.total / PAGE_SIZE) : 0;
 
   return (
-    <Stack sx={{ maxWidth: 760 }}>
+    <Stack>
       <PageHeader
         title="Notifications"
         description="Updates about your account, money movements and anything waiting for you."

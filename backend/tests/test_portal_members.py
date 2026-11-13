@@ -1,11 +1,13 @@
 """Members from the principal officer portal: HR-level list, new members (one by one
-and the bulk upload), salary changes and exit notices — each a request a member
-checker approves, shown back to the officers under Requests."""
+and the bulk upload — added at once, no checker, UAT 2026-11-08), salary changes and
+exit notices (requests a member checker approves, shown back under Requests)."""
 from datetime import date
 from decimal import Decimal
 
 import pytest
 
+from app.models.approval import ApprovalRequest
+from app.models.audit import AuditEvent
 from app.models.member import Member, MemberSalary, MemberStatus
 from app.models.notification import UserNotification
 from app.models.scheme import SchemeOfficer
@@ -55,24 +57,33 @@ def test_member_list_shows_hr_facts_only(client, db, setup, officer, member):
     assert client.get(f"{PO}/schemes/{setup[1].id}/members", headers=auth_headers(officer), params={"q": "E-100"}).json()[0]["id"] == str(member.id)
 
 
-def test_new_member_application_with_first_salary(client, db, setup, officer, checker):
+def test_new_member_is_added_at_once_with_first_salary(client, db, setup, officer):
     fund, scheme, category = setup
     response = client.post(f"{PO}/schemes/{scheme.id}/members", headers=auth_headers(officer), json=new_member_body(category))
-    assert response.status_code == 202, response.text
-    req = response.json()
-    assert req["kind_label"] == "New member" and req["status"] == "pending"
-    assert approve(client, checker, req["id"]).status_code == 200
-
+    assert response.status_code == 201, response.text
+    out = response.json()
     m = db.query(Member).filter_by(fund_id=fund.id, id_number="PO-7781").one()
-    assert m.scheme_id == scheme.id and m.employee_no == "E-200"
+    assert out["id"] == str(m.id) and out["account_code"] == m.account_code and out["full_name"] == "Thoko Phiri"
+    assert m.scheme_id == scheme.id and m.employee_no == "E-200" and m.status == MemberStatus.active
     salary = db.query(MemberSalary).filter_by(member_id=m.id).one()
     assert salary.pensionable_salary == Decimal("420000.00") and salary.effective_from == date(2026, 10, 1)
-    # The officer is told, with a link into the portal.
-    note = db.query(UserNotification).filter_by(user_id=officer.id, event="approval.approved").one()
-    assert note.link == f"/po/requests/{req['id']}"
-    listed = client.get(f"{PO}/schemes/{scheme.id}/requests", headers=auth_headers(officer)).json()
-    assert [(r["id"], r["status"]) for r in listed] == [(req["id"], "approved")]
-    assert client.get(f"{PO}/requests/{req['id']}", headers=auth_headers(officer)).json()["status"] == "approved"
+    assert salary.approved_by_user_id == officer.id
+    # No checker: nothing waits for approval, and the audit trail names the officer.
+    assert db.query(ApprovalRequest).filter_by(kind="member_new").count() == 0
+    assert db.query(AuditEvent).filter_by(entity_type="member", entity_id=str(m.id), action="created").one().actor_user_id == officer.id
+    assert client.get(f"{PO}/schemes/{scheme.id}/members", headers=auth_headers(officer)).json()[0]["account_code"] == m.account_code
+
+
+def test_possible_duplicate_is_refused(client, db, setup, officer, member):
+    _, scheme, category = setup
+    same_id = client.post(f"{PO}/schemes/{scheme.id}/members", headers=auth_headers(officer),
+                          json=new_member_body(category, id_number=member.id_number, employee_no="E-201"))
+    assert same_id.status_code == 409 and member.account_code in same_id.json()["detail"]
+    same_person = client.post(f"{PO}/schemes/{scheme.id}/members", headers=auth_headers(officer),
+                              json=new_member_body(category, first_name=member.first_name, last_name=member.last_name,
+                                                   date_of_birth=member.date_of_birth.isoformat(), id_number="PO-9999", employee_no="E-202"))
+    assert same_person.status_code == 409
+    assert db.query(Member).filter_by(fund_id=setup[0].id).count() == 1
 
 
 def test_new_member_checks_still_apply(client, db, setup, officer):
@@ -131,9 +142,15 @@ def test_bulk_upload_from_the_portal(client, db, setup, officer, maker, checker)
     assert any(r["errors"] for r in b["rows"])
     assert client.get(f"{PO}/member-imports/{b['id']}/errors", headers=auth_headers(officer)).status_code == 200
     sent = client.post(f"{PO}/member-imports/{b['id']}/submit", headers=auth_headers(officer))
-    assert sent.status_code == 202, sent.text
-    assert approve(client, checker, sent.json()["id"]).status_code == 200
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["status"] == "imported" and sent.json()["imported_rows"] == 1
     assert db.query(Member).filter_by(fund_id=fund.id, first_name="Alinafe").count() == 1
+    assert client.post(f"{PO}/member-imports/{b['id']}/submit", headers=auth_headers(officer)).status_code == 409
+
+    # Uploading the same person again: a row error, not a warning, since no checker sees it.
+    again = client.post(f"{PO}/schemes/{scheme.id}/members/imports", headers=auth_headers(officer),
+                        files={"file": ("members.xlsx", _filled(client, maker, scheme, [{**GOOD, "id_number": "IMP-NEW-1", "employee_no": "E-NEW-1"}]), "application/octet-stream")}).json()
+    assert again["valid_rows"] == 0 and "already on record" in " ".join(again["rows"][0]["errors"])
     pdf = client.get(f"{PO}/schemes/{scheme.id}/members/application-form", headers=auth_headers(officer))
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
 

@@ -35,7 +35,7 @@ def _details(db: Session, member: Member, extra: list[tuple[str, str]] | None = 
     scheme = db.get(Scheme, member.scheme_id) if member.scheme_id else None
     rows = [("Name", member.full_name), ("Member no.", member.account_code),
             ("Employer", f"{scheme.name}" if scheme else "—"), ("Employee no.", member.employee_no or "—"),
-            ("Date of birth", f"{member.date_of_birth:%d %B %Y}"), ("Date joined", f"{member.date_joined_fund:%d %B %Y}")]
+            ("Date of birth", f"{member.date_of_birth:%d/%m/%Y}"), ("Date joined", f"{member.date_joined_fund:%d/%m/%Y}")]
     rows += extra or []
     pairs = [rows[i:i + 2] for i in range(0, len(rows), 2)]
     data = []
@@ -62,7 +62,7 @@ def _account_table(title: str, lines: list[tuple[str, Decimal]], total: Decimal)
 
 def _benefit_story(db: Session, s: ms.BenefitStatement, printed: date) -> list:
     fund = db.get(Fund, s.member.fund_id)
-    story = _head(db, s.member, "Member Benefit Statement", f"As at {s.as_at:%d %B %Y}")
+    story = _head(db, s.member, "Member Benefit Statement", f"As at {s.as_at:%d/%m/%Y}")
     story += [_details(db, s.member), Spacer(1, 10),
               _account_table("Employee account", s.employee_lines, s.employee_total), Spacer(1, 8),
               _account_table("Employer account", s.employer_lines, s.employer_total), Spacer(1, 10)]
@@ -88,13 +88,13 @@ def bulk_benefit_statements_pdf(db: Session, members: list[Member], as_at: date,
         if i:
             story.append(PageBreak())
         story += _benefit_story(db, ms.benefit_statement(db, member, as_at), printed)
-    return _build(story, f"Benefit statements as at {as_at:%d %b %Y}")
+    return _build(story, f"Benefit statements as at {as_at:%d/%m/%Y}")
 
 
 def client_statement_pdf(db: Session, member: Member, start: date, end: date, printed: date) -> bytes:
     s = ms.client_statement(db, member, start, end)
     fund = db.get(Fund, member.fund_id)
-    story = _head(db, member, "Client Statement", f"{start:%d %B %Y} to {end:%d %B %Y} · statement date {printed:%d %B %Y}")
+    story = _head(db, member, "Client Statement", f"{start:%d/%m/%Y} to {end:%d/%m/%Y} · statement date {printed:%d/%m/%Y}")
     address = member.postal_address or member.physical_address
     story += [_details(db, member, [("Address", address)] if address else None), Spacer(1, 8)]
     rows = [[f"{start:%d/%m/%Y}", "Balance brought forward", "", "", "", "", _amt(s.opening)]]
@@ -112,7 +112,7 @@ def client_statement_pdf(db: Session, member: Member, start: date, end: date, pr
 def transaction_trail_pdf(db: Session, member: Member, start: date, end: date, printed: date) -> bytes:
     t = ms.transaction_trail(db, member, start, end)
     fund = db.get(Fund, member.fund_id)
-    story = _head(db, member, "Transaction Trail", f"{start:%d %B %Y} to {end:%d %B %Y}") + [_details(db, member), Spacer(1, 8)]
+    story = _head(db, member, "Transaction Trail", f"{start:%d/%m/%Y} to {end:%d/%m/%Y}") + [_details(db, member), Spacer(1, 8)]
     rows = [[f"{l.transaction_date:%d/%m/%Y}", l.transaction, l.reference or "", l.description, COMPONENT_NAMES[l.component.value],
              _amt(l.debit) if l.debit else "", _amt(l.credit) if l.credit else ""] for l in t.lines]
     debit, credit = sum((v[0] for v in t.totals.values()), Decimal("0")), sum((v[1] for v in t.totals.values()), Decimal("0"))

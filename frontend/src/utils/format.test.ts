@@ -62,17 +62,17 @@ describe("formatPhone", () => {
 });
 
 describe("formatDate", () => {
-  it("reads day month-in-words year", () => {
-    expect(formatDate("2026-10-02")).toBe(nb("2 Oct 2026"));
-    expect(formatDate("2026-01-31")).toBe(nb("31 Jan 2026"));
+  it("reads dd/mm/yyyy", () => {
+    expect(formatDate("2026-10-02")).toBe("02/10/2026");
+    expect(formatDate("2026-01-31")).toBe("31/01/2026");
   });
   it("never shifts a calendar date by time zone", () => {
-    expect(formatDate("2026-12-31")).toBe(nb("31 Dec 2026"));
+    expect(formatDate("2026-12-31")).toBe("31/12/2026");
   });
   it("reads instants in local (Malawi) time", () => {
     // 22:30 UTC on 2 Oct is 00:30 on 3 Oct in Malawi (UTC+2)
-    expect(formatDate("2026-10-02T22:30:00Z")).toBe(nb("3 Oct 2026"));
-    expect(formatDateTime("2026-10-02T22:30:00Z")).toBe(`${nb("3 Oct 2026")}, 00:30`);
+    expect(formatDate("2026-10-02T22:30:00Z")).toBe("03/10/2026");
+    expect(formatDateTime("2026-10-02T22:30:00Z")).toBe("03/10/2026, 00:30");
   });
   it("shows a dash for missing or bad values", () => {
     expect(formatDate(null)).toBe("—");

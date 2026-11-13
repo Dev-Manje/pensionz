@@ -701,3 +701,7 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
   tests 1.8 onwards wait for the **remittance redesign** task above, which is the next build (needs migrations: per-employer
   GLA/brokerage/admin % of salary, schedule columns + status, submission type normal/arrears over several months, combined
   3-step submission, fee postings to insurer/broker/administrator), then rewrite tests 1.8–1.11 and S07 in both guides.
+- 2026-11-13 — **UAT session 2.** Patch applied at the user's go-ahead (patch file deleted); UAT started on localhost
+  (Docker Desktop had to be started first); pytest 331, vitest 43, tsc clean. UAT-006/008/009/010 marked "Fixed (live
+  13/11/2026) — awaiting re-test" in `docs/uat/defects.md` (the tracker's Defects sheet still to update). Error watch
+  running. User continues at **main journey test 1.7**; stop after 1.7, then the remittance redesign.

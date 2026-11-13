@@ -70,7 +70,7 @@ WHOLE_UNITS = {"years", "months", "age"}
 
 def _day(d: date) -> str:
     """"1 Apr 2027" — the app's date style, without a leading zero."""
-    return f"{d.day} {d:%b %Y}"
+    return f"{d:%d/%m/%Y}"
 
 
 def get_parameter(key: str) -> Parameter:

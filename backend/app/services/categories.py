@@ -124,7 +124,7 @@ def validate_terms(db: Session, fund: Fund, t: TermsIn) -> dict:
             minimum = config_resolver.regulatory(db, key, on)
             if minimum is not None and rate_type == RateType.percent and rate < minimum:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                                    f"The {label} rate can't be below the statutory minimum of {_num(minimum)}% in force on {on.day} {on:%b %Y}")
+                                    f"The {label} rate can't be below the statutory minimum of {_num(minimum)}% in force on {on:%d/%m/%Y}")
     else:
         if not t.accrual_denominator or not t.final_salary_months:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "A defined benefit category needs its accrual rate and final-salary averaging period")
@@ -133,7 +133,7 @@ def validate_terms(db: Session, fund: Fund, t: TermsIn) -> dict:
     low, high = (config_resolver.regulatory(db, "min_retirement_age", on), config_resolver.regulatory(db, "max_retirement_age", on))
     if (low is not None and t.normal_retirement_age < low) or (high is not None and t.normal_retirement_age > high):
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            f"Normal retirement age must be between {int(low or 0)} and {int(high or 99)} on {on.day} {on:%b %Y}")
+                            f"Normal retirement age must be between {int(low or 0)} and {int(high or 99)} on {on:%d/%m/%Y}")
     data = t.model_dump(mode="json")
     if design == BenefitDesign.db:
         data["employer_rate_type"] = RateType.percent.value
@@ -155,7 +155,7 @@ def categories_below(db: Session, key: str, value: Decimal, as_of: date) -> list
             rate_type, rate = getattr(t, field[0]), getattr(t, field[1])
             if t.design == BenefitDesign.dc and rate_type == RateType.percent and rate is not None and rate < value:
                 scheme = db.get(Scheme, category.scheme_id)
-                found.append(f"{scheme.code}/{category.code} ({_num(rate)}% from {t.effective_from.day} {t.effective_from:%b %Y})")
+                found.append(f"{scheme.code}/{category.code} ({_num(rate)}% from {t.effective_from:%d/%m/%Y})")
                 break
     return found
 
@@ -185,7 +185,7 @@ def propose_new(db: Session, maker: User, scheme: Scheme, code: str, name: str, 
     terms = validate_terms(db, fund, t)
     request = approvals.submit(
         db, maker, KIND, entity_type="benefit_category", entity_id=None,
-        summary=f"New category {scheme.code}/{code} — {name}, from {t.effective_from.day} {t.effective_from:%b %Y}",
+        summary=f"New category {scheme.code}/{code} — {name}, from {t.effective_from:%d/%m/%Y}",
         payload={"action": "create", "code": code, "name": name, **readable(db, terms),
                  "_scheme_id": str(scheme.id), "_terms": terms},
         fund_id=fund.id,
@@ -205,7 +205,7 @@ def propose_change(db: Session, maker: User, category: BenefitCategory, name: st
     if t is not None:
         if latest is not None and t.effective_from <= latest.effective_from:
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                                f"New terms must start after the latest ones ({latest.effective_from.day} {latest.effective_from:%b %Y})")
+                                f"New terms must start after the latest ones ({latest.effective_from:%d/%m/%Y})")
         terms = validate_terms(db, fund, t)
         in_force = config_resolver.category_terms(db, category.id, t.effective_from)
         payload.update(readable(db, terms))
@@ -215,7 +215,7 @@ def propose_change(db: Session, maker: User, category: BenefitCategory, name: st
         changed.append("terms")
     if not changed:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing has changed")
-    when = f" from {t.effective_from.day} {t.effective_from:%b %Y}" if t else ""
+    when = f" from {t.effective_from:%d/%m/%Y}" if t else ""
     request = approvals.submit(
         db, maker, KIND, entity_type="benefit_category", entity_id=category.id,
         summary=f"Change category {scheme.code}/{category.code}: {', '.join(changed)}{when}",

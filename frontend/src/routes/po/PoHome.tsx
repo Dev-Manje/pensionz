@@ -259,7 +259,7 @@ export function PoHome() {
   const owing = schemes.reduce((sum, s) => sum + Number(s.arrears.total), 0);
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
+    <Stack spacing={2}>
       <Typography variant="h1">Hello, {firstName}</Typography>
       {dashboard.isLoading && <LoadingState />}
       {dashboard.error && (

@@ -77,7 +77,7 @@ export function PoSchedulePage() {
   }
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1240 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
         {scheme && <Link component={RouterLink} to={back} underline="hover" color="inherit">{scheme.name}</Link>}

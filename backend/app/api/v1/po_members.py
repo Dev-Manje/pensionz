@@ -1,6 +1,7 @@
 """Principal officer portal — members: the employer's member list (HR-level facts only),
-new-member applications and the bulk upload, salary changes and exit notices; each is a
-request a member checker approves, listed back under Requests (FR-PRT-001, FR-PRT-005)."""
+new members and the bulk upload (added at once, no checker — UAT 2026-11-08), salary changes
+and exit notices (requests a member checker approves, listed back under Requests)
+(FR-PRT-001, FR-PRT-005)."""
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
@@ -13,7 +14,7 @@ from app.models.fund import Fund
 from app.models.identity import User, UserRole
 from app.schemas.member import SalaryIn
 from app.schemas.portal import (
-    ExitNoticeIn, NewMemberIn, PortalCategoryOut, PortalMemberDetailOut, PortalMemberOut, PortalRequestOut,
+    ExitNoticeIn, NewMemberIn, PortalCategoryOut, PortalMemberDetailOut, PortalMemberOut, PortalNewMemberOut, PortalRequestOut,
 )
 from app.services import portal, portal_members, receipts
 from app.services.io import member_forms, member_import
@@ -42,13 +43,13 @@ def member(member_id: uuid.UUID, db: Session = Depends(get_db), user: User = Dep
     return portal_members.member_detail(db, portal_members.require_member(db, user, member_id), receipts.today())
 
 
-@router.post("/schemes/{scheme_id}/members", response_model=PortalRequestOut, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/schemes/{scheme_id}/members", response_model=PortalNewMemberOut, status_code=status.HTTP_201_CREATED)
 def new_member(scheme_id: uuid.UUID, payload: NewMemberIn, db: Session = Depends(get_db), user: User = Depends(officer_only)) -> dict:
-    """A new-member application; the member is created when a member checker approves it."""
+    """Adds the member at once (no checker); refused with 409 if they look like a member already on record."""
     scheme = portal.require_officer_scheme(db, user, scheme_id)
     data = payload.model_dump(exclude={"basic_salary"})
-    request = portal_members.new_member(db, user, scheme, data, payload.basic_salary)
-    return portal_members.request_row(db, request)
+    member = portal_members.new_member(db, user, scheme, data, payload.basic_salary)
+    return {"id": member.id, "account_code": member.account_code, "full_name": member.full_name}
 
 
 @router.post("/members/{member_id}/salary", response_model=PortalRequestOut, status_code=status.HTTP_202_ACCEPTED)
@@ -96,9 +97,10 @@ def application_form(scheme_id: uuid.UUID, db: Session = Depends(get_db), user: 
 
 @router.post("/schemes/{scheme_id}/members/imports", response_model=ImportOut, status_code=status.HTTP_201_CREATED)
 async def upload(scheme_id: uuid.UUID, file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(officer_only)) -> ImportOut:
-    """Checks a filled template row by row; nothing is created until the valid rows are sent and approved."""
+    """Checks a filled template row by row (a possible duplicate is a row error); nothing is created until the officer imports."""
     scheme = portal.require_officer_scheme(db, user, scheme_id)
-    batch = member_import.upload(db, user, db.get(Fund, scheme.fund_id), scheme.id, file.filename or "upload.xlsx", await file.read())
+    batch = member_import.upload(db, user, db.get(Fund, scheme.fund_id), scheme.id, file.filename or "upload.xlsx", await file.read(),
+                                 block_duplicates=True)
     return import_out(db, user, batch)
 
 
@@ -114,10 +116,10 @@ def import_errors(import_id: uuid.UUID, db: Session = Depends(get_db), user: Use
                     headers={"Content-Disposition": 'attachment; filename="member-upload-errors.xlsx"'})
 
 
-@router.post("/member-imports/{import_id}/submit", response_model=PortalRequestOut, status_code=status.HTTP_202_ACCEPTED)
-def submit_import(import_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(officer_only)) -> dict:
-    """Sends the valid rows to a member checker."""
+@router.post("/member-imports/{import_id}/submit", response_model=ImportOut)
+def submit_import(import_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(officer_only)) -> ImportOut:
+    """Imports the valid rows at once (no checker)."""
     batch = portal_members.require_import(db, user, import_id)
     if batch.uploaded_by_user_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the officer who uploaded the file can send it")
-    return portal_members.request_row(db, portal_members.submit_import(db, user, batch))
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the officer who uploaded the file can import it")
+    return import_out(db, user, portal_members.submit_import(db, user, batch))

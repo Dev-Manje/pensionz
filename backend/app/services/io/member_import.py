@@ -337,7 +337,8 @@ def _pydantic_errors(e: ValidationError) -> list[str]:
     return out
 
 
-def check_rows(db: Session, fund: Fund, scheme: Scheme, rows: list[tuple[int, dict]]) -> list[dict]:
+def check_rows(db: Session, fund: Fund, scheme: Scheme, rows: list[tuple[int, dict]], *, block_duplicates: bool = False) -> list[dict]:
+    """`block_duplicates`: a possible duplicate is an error, not a warning (uploads imported without a checker)."""
     look = _Lookups(db, scheme)
     out, seen_ids, seen_people = [], {}, {}
     for n, raw in rows:
@@ -371,7 +372,10 @@ def check_rows(db: Session, fund: Fund, scheme: Scheme, rows: list[tuple[int, di
             if not errors:
                 dups = members.find_duplicates(db, id_number=data.id_number, first_name=data.first_name, last_name=data.last_name,
                                                date_of_birth=data.date_of_birth)
-                warnings += members._duplicate_lines(dups)
+                if dups and block_duplicates:
+                    errors.append("Looks like a member already on record: " + "; ".join(members._duplicate_lines(dups)))
+                else:
+                    warnings += members._duplicate_lines(dups)
         out.append({"row": n, "raw": audit._jsonable({k: _text(v) if not isinstance(v, (date, datetime)) else v for k, v in raw.items()}),
                     "values": audit._jsonable({**data.model_dump(), **extras}) if data is not None and not errors else None,
                     "errors": errors, "warnings": warnings, "member_id": None})
@@ -381,11 +385,12 @@ def check_rows(db: Session, fund: Fund, scheme: Scheme, rows: list[tuple[int, di
 # ---- batches
 
 
-def upload(db: Session, user: User, fund: Fund, scheme_id: uuid.UUID, filename: str, content: bytes) -> MemberImport:
+def upload(db: Session, user: User, fund: Fund, scheme_id: uuid.UUID, filename: str, content: bytes, *,
+           block_duplicates: bool = False) -> MemberImport:
     if fund.fund_type in members.NO_EMPLOYER_FUNDS:
         raise _bad("Bulk upload is for employer funds; add personal pension holders one at a time from their KYC")
     scheme = _scheme_in_fund(db, scheme_id, fund)
-    rows = check_rows(db, fund, scheme, _read_rows(filename, content))
+    rows = check_rows(db, fund, scheme, _read_rows(filename, content), block_duplicates=block_duplicates)
     # A fresh upload for the same employer replaces an earlier one that was never submitted.
     for old in db.execute(select(MemberImport).where(MemberImport.scheme_id == scheme.id, MemberImport.status == ImportStatus.validated,
                                                      MemberImport.uploaded_by_user_id == user.id)).scalars():
@@ -462,8 +467,27 @@ def cancel(db: Session, user: User, batch: MemberImport) -> MemberImport:
     return batch
 
 
+def import_now(db: Session, user: User, batch: MemberImport) -> MemberImport:
+    """Imports the valid rows at once, without a checker — principal officers (decided 2026-11-08, UAT)."""
+    if batch.status != ImportStatus.validated:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This upload has already been imported or withdrawn")
+    if batch.uploaded_by_user_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the person who uploaded the file can import it")
+    if not any(not r["errors"] for r in batch.rows):
+        raise _bad("No rows can be imported — fix the errors and upload the file again")
+    batch = db.execute(select(MemberImport).where(MemberImport.id == batch.id).with_for_update()).scalar_one()
+    _import_rows(db, batch, user, None)
+    db.commit()
+    db.refresh(batch)
+    return batch
+
+
 def _apply(db: Session, request: ApprovalRequest, checker: User) -> None:
     batch = db.execute(select(MemberImport).where(MemberImport.id == uuid.UUID(request.payload["_import_id"])).with_for_update()).scalar_one()
+    _import_rows(db, batch, checker, request)
+
+
+def _import_rows(db: Session, batch: MemberImport, checker: User, request: ApprovalRequest | None) -> None:
     fund = db.get(Fund, batch.fund_id)
     rows, imported = [dict(r) for r in batch.rows], 0
     for row in rows:
@@ -485,7 +509,7 @@ def _apply(db: Session, request: ApprovalRequest, checker: User) -> None:
             amount = Decimal(row["values"]["basic_salary"])
             db.add(MemberSalary(member_id=member.id, effective_from=data.date_joined_employer or data.date_joined_fund, basic_salary=amount,
                                 pensionable_salary=amount, note="From the bulk upload", approved_by_user_id=checker.id,
-                                approval_request_id=request.id))
+                                approval_request_id=request.id if request else None))
         row["member_id"] = str(member.id)
         imported += 1
     batch.rows, batch.imported_rows, batch.status = rows, imported, ImportStatus.imported

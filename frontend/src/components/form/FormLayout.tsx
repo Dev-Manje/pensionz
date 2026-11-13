@@ -31,7 +31,7 @@ export function FormSection({ title, description, children, action }: { title: s
 }
 
 export function FormGrid({ children }: { children: ReactNode }) {
-  return <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(3, 1fr)" }, gap: 2 }}>{children}</Box>;
+  return <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(3, 1fr)", xl: "repeat(4, 1fr)" }, gap: 2 }}>{children}</Box>;
 }
 
 // A row in a repeatable list (trustee, bank account…), with its remove button.

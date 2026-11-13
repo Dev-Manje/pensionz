@@ -105,7 +105,7 @@ export function BonusRunPage() {
   const reversible = new Set(run.lines.filter((l) => !l.reversed && Number(l.amount) !== 0).map((l) => l.member_id));
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1200 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to={`/funds/${fundId}?tab=bonus`} underline="hover" color="inherit">
           {run.fund_code} bonus

@@ -27,7 +27,7 @@ export function MemberKycPage() {
   const app = query.data;
   const status = KYC_STATUS_TEXT[app.status];
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to="/member" underline="hover" color="inherit">My pension</Link>
         <Typography color="text.primary">{app.reference}</Typography>

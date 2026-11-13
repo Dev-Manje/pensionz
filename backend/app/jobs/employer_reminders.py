@@ -25,7 +25,7 @@ def _officers(db: Session, scheme: Scheme) -> list:
 
 
 def _when(days: int, due: date) -> str:
-    return "today" if days == 0 else f"by {due.day} {due:%B} (in {days} day{'s' if days != 1 else ''})"
+    return "today" if days == 0 else f"by {due:%d/%m/%Y} (in {days} day{'s' if days != 1 else ''})"
 
 
 MISSING = {"not_started": "send the schedule and pay", "payment_only": "send the schedule", "draft": "finish and send the schedule"}

@@ -169,7 +169,7 @@ def submit_notice(db: Session, user: User, scheme: Scheme, *, amount: Decimal, p
     staff = [u for u in notifications.users_with_roles(db, set(MAKERS)) if fund_access.can_access(db, u, fund.id)]
     for officer in staff:
         notifications._notify(db, officer, "receipt.notified", f"Payment notice {receipt.notice_number}",
-                              f"{scheme.name} says it paid {money_label(receipt.notified_amount)} on {payment_date:%d %b %Y}. "
+                              f"{scheme.name} says it paid {money_label(receipt.notified_amount)} on {payment_date:%d/%m/%Y}. "
                               "Confirm it against the bank statement.", link=f"/contributions/receipts/{receipt.id}",
                               entity_type="contribution_receipt", entity_id=receipt.id, email=False)
     db.commit()
@@ -283,7 +283,7 @@ def _apply_confirm(db: Session, request: ApprovalRequest, checker: User) -> None
 def _notify_officers(db: Session, scheme: Scheme, receipt: ContributionReceipt) -> None:
     for officer in scheme.officers:
         notifications._notify(db, officer.user, "receipt.confirmed", f"Payment received — receipt {receipt.receipt_number}",
-                              f"We have received {money_label(receipt.amount)} from {scheme.name} (value date {receipt.value_date:%d %b %Y}).",
+                              f"We have received {money_label(receipt.amount)} from {scheme.name} (value date {receipt.value_date:%d/%m/%Y}).",
                               link=f"/po/remittances/{receipt.id}", entity_type="contribution_receipt", entity_id=receipt.id)
 
 

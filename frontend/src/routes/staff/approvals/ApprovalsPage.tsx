@@ -121,7 +121,10 @@ function ApprovalDialog({ approval, onClose }: { approval: Approval; onClose: ()
       feedback.success(action === "approve" ? "Approved — the change has been applied." : action === "reject" ? "Rejected." : "Request withdrawn.");
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      // Also as a message: on a long request the inline alert is below the fold (UAT-006).
+      const message = e instanceof Error ? e.message : "Something went wrong.";
+      setError(message);
+      feedback.error(message);
     }
   }
 

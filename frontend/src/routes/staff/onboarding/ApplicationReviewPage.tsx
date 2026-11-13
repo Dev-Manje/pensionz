@@ -202,7 +202,7 @@ export function ApplicationReviewPage() {
   }
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1100 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to="/onboarding?tab=applications" underline="hover" color="inherit">
           Employer applications

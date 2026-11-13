@@ -72,8 +72,8 @@ def _create(client, officer, fund, **details):
     return response.json()
 
 
-def _with_kyc(client, officer, fund):
-    app = _create(client, officer, fund)
+def _with_kyc(client, officer, fund, **details):
+    app = _create(client, officer, fund, **details)
     kyc = client.post(f"{PO}/{app['id']}/kyc", headers=auth_headers(officer))
     assert kyc.status_code == 201, kyc.text
     assert kyc.json()["data"]["entity_name"] == "Lakeshore Logistics Ltd"
@@ -135,11 +135,18 @@ def test_officer_problems_block_sending(client, db, fund, officer):
     assert any("below the statutory minimum of 10%" in p for p in saved["problems"])
 
 
-def test_due_day_can_be_the_last_day_of_the_month(client, db, fund, officer):
+def test_due_day_can_be_the_last_day_of_the_month(client, db, fund, officer, maker, checker, compliance):
     # 31 means the last day of the following month (28/29 Feb, 30 Apr ...); see arrears.due_date.
-    app = _create(client, officer, fund, contribution_day=31)
-    assert app["details"]["contribution_day"] == 31
     assert client.post(PO, headers=auth_headers(officer), json=body(fund, contribution_day=32)).status_code == 422
+    app, kyc_id = _with_kyc(client, officer, fund, contribution_day=31)
+    assert app["details"]["contribution_day"] == 31
+    assert client.post(f"{PO}/{app['id']}/submit", headers=auth_headers(officer)).status_code == 200
+    approve_all(client, compliance, kyc_id)
+    request = client.post(f"{STAFF}/{app['id']}/propose", headers=auth_headers(maker), json=_final(client, maker, app["id"]))
+    assert request.status_code == 202, request.text
+    # UAT-005: approving once failed on the database check that allowed only days 1-28.
+    assert approve(client, checker, request.json()["id"]).status_code == 200
+    assert db.query(Scheme).filter_by(fund_id=fund.id, code="LAKES01").one().contribution_day == 31
 
 
 def test_only_granted_funds_and_own_applications(client, db, fund, officer, maker):

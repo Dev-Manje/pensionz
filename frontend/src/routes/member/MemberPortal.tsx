@@ -430,7 +430,7 @@ function MemberPage() {
   const m = q.data;
   const many = (memberships.data?.length ?? 0) > 1;
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1040 }}>
+    <Stack spacing={2}>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "flex-end" } }}>
         <div>
           <Typography variant="h1">{m.fund_name}</Typography>
@@ -467,7 +467,7 @@ function MemberLanding() {
   const rows = memberships.data ?? [];
   if (rows.length === 1) return <Navigate to={memberPath(rows[0].member_id)} replace />;
   return (
-    <Stack spacing={2} sx={{ maxWidth: 720 }}>
+    <Stack spacing={2}>
       <Typography variant="h1">Hello, {firstName}</Typography>
       {rows.length === 0 ? (
         <Paper sx={{ p: { xs: 2.5, sm: 3 } }}>

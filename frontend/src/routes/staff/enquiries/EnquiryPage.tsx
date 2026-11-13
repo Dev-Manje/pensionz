@@ -310,7 +310,7 @@ export function EnquiryPage() {
   const pdfKind: Partial<Record<EnquiryTab, DocKind>> = { statement: "client", history: "client", trail: "trail", contributions: "contributions", voluntary: "voluntary" };
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1240 }}>
+    <Stack spacing={2}>
       <Breadcrumbs>
         <Link component={RouterLink} to="/enquiries" underline="hover" color="inherit">Enquiries</Link>
         <Typography color="text.primary">{s.account_code}</Typography>

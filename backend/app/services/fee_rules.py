@@ -54,7 +54,7 @@ def _validate(db: Session, fund: Fund, values: dict, existing: FeeRule | None) -
         if other.effective_from < end and start < (other.effective_to or date.max):
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 f"Fee rule {other.code} already covers this fee for the same {'employer' if scheme_id else 'fund'} "
-                                f"from {other.effective_from.day} {other.effective_from:%b %Y} — end it first")
+                                f"from {other.effective_from:%d/%m/%Y} — end it first")
 
 
 RULES = FundConfig(

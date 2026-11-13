@@ -77,7 +77,7 @@ export function usePortalImport(id: string | undefined) {
 }
 
 // After a member request: refresh members, requests and the member page.
-export function usePortalMemberRequest<A>(fn: (args: A) => Promise<unknown>) {
+export function usePortalMemberRequest<A, R = unknown>(fn: (args: A) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,

@@ -242,8 +242,8 @@ def notify_member_bank_changed(db: Session, member, addresses: list[str]) -> Non
 
 
 def notify_member_statement_ready(db: Session, member, as_at) -> None:
-    title = f"Your benefit statement as at {as_at:%d %B %Y} is ready"
-    body = f"Dear {member.first_name}, your benefit statement as at {as_at:%d %B %Y} is ready. Sign in to view or download it."
+    title = f"Your benefit statement as at {as_at:%d/%m/%Y} is ready"
+    body = f"Dear {member.first_name}, your benefit statement as at {as_at:%d/%m/%Y} is ready. Sign in to view or download it."
     _email_member(db, member, "member.statement_ready", title, body, link=f"/member/{member.id}/statements")
     if member.portal_user_id:
         db.add(UserNotification(user_id=member.portal_user_id, event="member.statement_ready", title=title, body=body,
