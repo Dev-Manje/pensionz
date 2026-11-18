@@ -22,7 +22,10 @@ from app.models.mixins import TimestampMixin, UUIDPKMixin, str_enum
 class FeeType(str, enum.Enum):
     administration = "administration"
     investment_management = "investment_management"
+    # Group life assurance (GLA) and other insured benefits: premium owed to the insurer.
     risk_premium = "risk_premium"
+    # Owed to the broker who placed the scheme (UAT 2026-11-08).
+    brokerage = "brokerage"
     statutory_levy = "statutory_levy"
     other = "other"
 
@@ -31,6 +34,9 @@ class FeeBasis(str, enum.Enum):
     pct_contributions = "pct_contributions"
     pct_assets = "pct_assets"
     flat_per_member = "flat_per_member"
+    # % of each member's monthly salary, paid by the employer on top of the contributions and shown per member on the
+    # schedule (GLA, brokerage, admin — UAT 2026-11-08/18).
+    pct_salary = "pct_salary"
 
 
 class FeePayer(str, enum.Enum):

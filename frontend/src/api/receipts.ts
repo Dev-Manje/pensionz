@@ -49,6 +49,17 @@ export interface Receipt {
   can_confirm: boolean;
   can_identify: boolean;
   document_kind: "receipt" | "acknowledgement" | null;
+  // Sent by the officer together with schedule(s) and documents (remittance redesign).
+  submission: {
+    id: string;
+    kind: "normal" | "arrears";
+    schedules: { id: string; reference: string; month: string; status: string; line_count: number; total: string; total_charges: string }[];
+    contributions: string;
+    charges: string;
+    due: string;
+    documents_filename: string | null;
+    new_members: string[];
+  } | null;
 }
 
 export interface ReceiptPage {

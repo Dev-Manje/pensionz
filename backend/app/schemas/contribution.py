@@ -79,6 +79,30 @@ class ReceiptOut(BaseModel):
     can_identify: bool = False
     # "receipt" | "acknowledgement" | None — what GET /receipts/{id}/document prints.
     document_kind: str | None = None
+    # Sent by the officer together with schedule(s) and documents (remittance redesign).
+    submission: "ReceiptSubmissionOut | None" = None
+
+
+class SubmissionScheduleRef(BaseModel):
+    id: uuid.UUID
+    reference: str
+    month: date
+    status: ScheduleStatus
+    line_count: int
+    total: Decimal
+    total_charges: Decimal
+
+
+class ReceiptSubmissionOut(BaseModel):
+    id: uuid.UUID
+    # normal | arrears
+    kind: str
+    schedules: list[SubmissionScheduleRef]
+    contributions: Decimal
+    charges: Decimal
+    due: Decimal
+    documents_filename: str | None
+    new_members: list[str]
 
 
 class AgeingBucketOut(BaseModel):
@@ -112,6 +136,10 @@ class ScheduleLineIn(BaseModel):
     employer: Decimal = Field(Decimal("0"), max_digits=18, decimal_places=2)
     voluntary: Decimal = Field(Decimal("0"), max_digits=18, decimal_places=2)
     severance: Decimal = Field(Decimal("0"), max_digits=18, decimal_places=2)
+    # Charges the employer pays on top (% of monthly salary — GLA to the insurer, brokerage, admin).
+    gla: Decimal = Field(Decimal("0"), max_digits=18, decimal_places=2)
+    brokerage: Decimal = Field(Decimal("0"), max_digits=18, decimal_places=2)
+    admin: Decimal = Field(Decimal("0"), max_digits=18, decimal_places=2)
 
 
 class ScheduleLineOut(BaseModel):
@@ -126,7 +154,14 @@ class ScheduleLineOut(BaseModel):
     employer: Decimal
     voluntary: Decimal
     severance: Decimal
+    gla: Decimal
+    brokerage: Decimal
+    admin: Decimal
+    # Contributions only; grand_total adds the charges.
     total: Decimal
+    grand_total: Decimal
+    # NEW / AMEND / ACTIVE (None while no member matches).
+    change: str | None
     errors: list[str]
     warnings: list[str]
 
@@ -149,6 +184,8 @@ class ScheduleSummaryOut(BaseModel):
     total_voluntary: Decimal
     total_severance: Decimal
     total: Decimal
+    total_charges: Decimal
+    submission_id: uuid.UUID | None
     line_count: int
     error_count: int
     warning_count: int
@@ -228,3 +265,7 @@ class AllocateIn(BaseModel):
 
 class ReverseIn(BaseModel):
     reason: str = Field(max_length=2000)
+
+
+# ReceiptOut refers to ReceiptSubmissionOut, defined after it.
+ReceiptOut.model_rebuild()

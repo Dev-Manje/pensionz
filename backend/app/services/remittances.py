@@ -141,9 +141,9 @@ def schedule_row(db: Session, s: ContributionSchedule) -> dict:
         ContributionAllocation.schedule_id == s.id, ContributionAllocation.status == AllocationStatus.posted,
     )).scalar_one_or_none()
     return {"id": s.id, "reference": s.reference, "month": s.contribution_month, "supplementary": s.supplementary, "status": s.status,
-            "total": s.total, "line_count": s.line_count, "error_count": s.error_count, "submitted_at": s.submitted_at,
+            "total": s.total, "total_charges": s.total_charges, "line_count": s.line_count, "error_count": s.error_count, "submitted_at": s.submitted_at,
             "credited_at": allocation.posted_at if allocation else None, "from_portal": s.source == ScheduleSource.portal,
-            "editable": editable(s)}
+            "editable": editable(s), "submission_id": s.submission_id}
 
 
 def payment_row(r: ContributionReceipt) -> dict:
@@ -178,7 +178,8 @@ def history(db: Session, scheme: Scheme, as_at: date) -> list[dict]:
     for row in months.values():
         main = next((s for s in row["schedules"] if not s["supplementary"]), None)
         # What's been sent (a draft isn't owed yet).
-        row["schedule_total"] = sum((s["total"] for s in row["schedules"]
+        # What the employer owes for what's been sent: contributions plus GLA / brokerage / admin.
+        row["schedule_total"] = sum((s["total"] + s["total_charges"] for s in row["schedules"]
                                      if s["status"] in (ScheduleStatus.ready, ScheduleStatus.allocated)), ZERO)
         row["paid"] = sum((p["amount"] or ZERO for p in row["payments"] if p["status"] == ReceiptStatus.confirmed), ZERO)
         row["noted"] = sum((p["notified_amount"] or ZERO for p in row["payments"]
@@ -197,9 +198,14 @@ def _stage(main: dict | None, payments: list[dict]) -> str:
 
 
 def payment_detail(db: Session, receipt: ContributionReceipt) -> dict:
+    from app.services import submissions
+
     scheme = db.get(Scheme, receipt.scheme_id)
     same_month = []
-    if receipt.contribution_month:
+    sub = submissions.for_receipt(db, receipt.id)
+    if sub is not None:  # sent together: the schedules of the submission
+        same_month = [schedule_row(db, s) for s in submissions.live_schedules(sub)]
+    elif receipt.contribution_month:
         same_month = [schedule_row(db, s) for s in db.execute(select(ContributionSchedule).where(
             ContributionSchedule.scheme_id == scheme.id, ContributionSchedule.contribution_month == receipt.contribution_month,
             ContributionSchedule.status != ScheduleStatus.cancelled,
@@ -208,4 +214,4 @@ def payment_detail(db: Session, receipt: ContributionReceipt) -> dict:
     return {**payment_row(receipt), "scheme_id": scheme.id, "scheme_name": scheme.name, "notes": receipt.notes,
             "proof_filename": receipt.proof_filename, "confirmed_at": receipt.confirmed_at,
             "can_add_proof": receipt.status == ReceiptStatus.notified, "document_kind": receipt_document.kind(receipt),
-            "schedules": same_month}
+            "schedules": same_month, "submission_id": sub.id if sub else None}

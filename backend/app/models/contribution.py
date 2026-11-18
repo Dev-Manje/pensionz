@@ -134,7 +134,12 @@ class ContributionSchedule(UUIDPKMixin, TimestampMixin, Base):
     total_employer: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
     total_voluntary: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
     total_severance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    # Contributions only (EE + ER + AVC + severance): what members are credited before member-paid fees.
     total: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    # GLA + brokerage + admin the employer pays on top (% of salary fee rules — UAT 2026-11-18).
+    total_charges: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0")
+    # The officer's combined submission (schedule + payment + documents) this schedule was sent in, if any.
+    submission_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("remittance_submission.id"), nullable=True, index=True)
     line_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     warning_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -162,6 +167,13 @@ class ContributionScheduleLine(UUIDPKMixin, Base):
     employer: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
     voluntary: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
     severance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    # Charges the employer pays on top, each a % of the monthly salary: group life assurance premium (to the
+    # insurer), brokerage (to the broker) and administration (to the administrator). Never credited to the member.
+    gla: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0")
+    brokerage: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0")
+    admin: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0")
+    # NEW (joined the fund this month), AMEND (salary or details changed this month) or ACTIVE — set by the checks.
+    change: Mapped[str | None] = mapped_column(String(10), nullable=True)
     errors: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     warnings: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
 
@@ -169,7 +181,68 @@ class ContributionScheduleLine(UUIDPKMixin, Base):
 
     @property
     def total(self) -> Decimal:
+        """Contributions only (credited to the member)."""
         return self.employee + self.employer + self.voluntary + self.severance
+
+    @property
+    def charges(self) -> Decimal:
+        return self.gla + self.brokerage + self.admin
+
+    @property
+    def grand_total(self) -> Decimal:
+        """What the employer pays for the line: contributions plus charges."""
+        return self.total + self.charges
+
+
+class SubmissionKind(str, enum.Enum):
+    # The month that is due.
+    normal = "normal"
+    # One or more earlier months not yet paid, sent together with one payment.
+    arrears = "arrears"
+
+
+class SubmissionStatus(str, enum.Enum):
+    draft = "draft"
+    submitted = "submitted"
+    cancelled = "cancelled"
+
+
+class RemittanceSubmission(UUIDPKMixin, TimestampMixin, Base):
+    """One employer's contributions sent in one go from the portal (decided 2026-11-08, UAT 1.8/1.9): the
+    schedule(s) for the month — or several months of arrears — the payment with its proof, and the new members'
+    documents. Submitting needs one code and gives one acknowledgement; it sends the schedules for allocation
+    and creates the payment notice (stage 1 of a receipt), which staff confirm against the bank as before."""
+
+    __tablename__ = "remittance_submission"
+
+    fund_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("fund.id"), nullable=False, index=True)
+    scheme_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("scheme.id"), nullable=False, index=True)
+    kind: Mapped[SubmissionKind] = mapped_column(str_enum(SubmissionKind, 10), nullable=False)
+    status: Mapped[SubmissionStatus] = mapped_column(str_enum(SubmissionStatus, 20), nullable=False, default=SubmissionStatus.draft, index=True)
+
+    # The payment, as the officer reports it.
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    payment_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    payment_method: Mapped[PaymentMethod | None] = mapped_column(str_enum(PaymentMethod, 20), nullable=True)
+    payer_reference: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    proof_storage_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    proof_filename: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    proof_content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # New members' documents (application forms, IDs) — one combined file is fine.
+    documents_storage_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    documents_filename: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    documents_content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+    # The payment notice created on submit.
+    receipt_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("contribution_receipt.id"), nullable=True, index=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("user.id"), nullable=True)
+    submitted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("user.id"), nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    schedules: Mapped[list["ContributionSchedule"]] = relationship(
+        lazy="selectin", order_by="ContributionSchedule.contribution_month", foreign_keys="ContributionSchedule.submission_id"
+    )
 
 
 class AllocationStatus(str, enum.Enum):

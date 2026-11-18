@@ -15,7 +15,15 @@ export interface ScheduleLine {
   employer: string;
   voluntary: string;
   severance: string;
+  // Paid by the employer on top, each a % of salary (GLA to the insurer, brokerage, admin) — never credited to the member.
+  gla: string;
+  brokerage: string;
+  admin: string;
+  // Contributions only; grand_total adds the charges.
   total: string;
+  grand_total: string;
+  // NEW (joined this month) / AMEND (salary or details changed) / ACTIVE.
+  change: "NEW" | "AMEND" | "ACTIVE" | null;
   errors: string[];
   warnings: string[];
 }
@@ -36,6 +44,9 @@ export interface ScheduleSummary {
   total_voluntary: string;
   total_severance: string;
   total: string;
+  total_charges: string;
+  // Sent as part of the officer's combined submission.
+  submission_id: string | null;
   line_count: number;
   error_count: number;
   warning_count: number;
@@ -60,6 +71,9 @@ export interface ScheduleLineInput {
   employer: string;
   voluntary: string;
   severance: string;
+  gla?: string;
+  brokerage?: string;
+  admin?: string;
 }
 
 export interface ScheduleFilters {

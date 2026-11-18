@@ -75,10 +75,16 @@ function RuleDialog({ fund, rule, onClose }: { fund: Fund; rule: FeeRule | null;
   );
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof FeeRuleInput>(key: K, value: FeeRuleInput[K]) => setForm((f) => ({ ...f, [key]: value }));
-  const frequencies: FeeFrequency[] = form.basis === "pct_contributions" ? ["per_contribution"] : ["monthly", "quarterly", "annually"];
+  // % of contributions and % of salary are charged on each contribution; % of salary is always the employer's, on top.
+  const perContribution = (b: FeeBasis) => b === "pct_contributions" || b === "pct_salary";
+  const frequencies: FeeFrequency[] = perContribution(form.basis) ? ["per_contribution"] : ["monthly", "quarterly", "annually"];
 
   function setBasis(basis: FeeBasis) {
-    setForm((f) => ({ ...f, basis, frequency: basis === "pct_contributions" ? "per_contribution" : f.frequency === "per_contribution" ? "monthly" : f.frequency }));
+    setForm((f) => ({
+      ...f, basis,
+      payer: basis === "pct_salary" ? "employer" : f.payer,
+      frequency: perContribution(basis) ? "per_contribution" : f.frequency === "per_contribution" ? "monthly" : f.frequency,
+    }));
   }
 
   async function submit(e: FormEvent) {
@@ -137,7 +143,7 @@ function RuleDialog({ fund, rule, onClose }: { fund: Fund; rule: FeeRule | null;
               />
             </Stack>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              {select("Paid by", form.payer, (v: FeePayer) => set("payer", v), FEE_PAYER_LABELS)}
+              {select("Paid by", form.payer, (v: FeePayer) => set("payer", v), FEE_PAYER_LABELS, form.basis === "pct_salary" ? ["employer"] : undefined)}
               {select("Charged", form.frequency, (v: FeeFrequency) => set("frequency", v), FEE_FREQUENCY_LABELS, frequencies)}
             </Stack>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>

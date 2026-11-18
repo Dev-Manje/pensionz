@@ -68,9 +68,14 @@ def test_template_is_prefilled_with_expected_amounts(client, officer, setup):
     r = client.get(url(fund, f"/template?scheme_id={scheme.id}&month={MONTH}"), headers=auth_headers(officer))
     assert r.status_code == 200
     ws = load_workbook(io.BytesIO(r.content))["Schedule"]
-    rows = [[c.value for c in row] for row in ws.iter_rows(min_row=2)]
-    assert rows[0][:6] == ["EMP010001", "E1", "Person1 Test", 200000, 10000, 20000]
-    assert rows[2][0] == "EMP010003" and rows[2][4] is None  # no salary on record → no expected amount
+    # Title, rates row, headings (the employer's layout — UAT 2026-11-08), then the members.
+    assert [c.value for c in ws[3]][:9] == ["Ser No", "Member number *", "Employee no", "Member", "Scheme", "Monthly salary", "EE", "ER", "AVC"]
+    assert [c.value for c in ws[3]][9:] == ["GLA", "Brokerage", "Admin", "Total", "Status"]
+    assert ws["A2"].value == "Rates" and ws["G2"].value == "5%" and ws["H2"].value == "10%" and ws["J2"].value == "—"
+    rows = [[c.value for c in row] for row in ws.iter_rows(min_row=4)]
+    assert rows[0][:8] == [1, "EMP010001", "E1", "Person1 Test", "Staff", 200000, 10000, 20000]
+    assert rows[0][12] == "=G4+H4+I4+J4+K4+L4" and rows[0][13] == "ACTIVE"
+    assert rows[2][1] == "EMP010003" and rows[2][6] is None  # no salary on record → no expected amount
 
 
 def test_prefilled_draft_checks_lines(client, officer, setup):
@@ -118,7 +123,7 @@ def test_member_errors(client, db, officer, setup):
                  {"employee_no": "E1", "employee": "10000", "employer": "20000"}):
         s = client.post(f"/api/v1/schedules/{s['id']}/lines", headers=h, json=body).json()
     errors = [l["errors"] for l in s["lines"]]
-    assert errors[0] == ["No member of this fund has that account code"]
+    assert errors[0] == ["No member of this fund has that member number"]
     assert "exited" in errors[1][0]
     assert errors[2] == ["EMP020001 belongs to another employer"]
     assert errors[3] == ["Voluntary contributions aren't allowed in this member's category"]
@@ -133,7 +138,7 @@ def test_upload_replaces_lines_and_reports_bad_amounts(client, officer, setup):
     assert r.status_code == 201, r.text
     s = r.json()
     assert s["source"] == "upload" and s["line_count"] == 2 and [l["row_no"] for l in s["lines"]] == [2, 3]
-    assert s["lines"][1]["errors"][0] == "Employee contribution: “abc” isn't an amount"
+    assert s["lines"][1]["errors"][0] == "EE: “abc” isn't an amount"
     # A file without the template's headings is refused and leaves no draft behind.
     bad = client.post(url(fund, "/upload"), headers=auth_headers(officer),
                       data={"scheme_id": str(scheme.id), "contribution_month": "2026-09-01"}, files={"file": ("x.csv", b"Name,Amount\nA,1\n", "text/csv")})

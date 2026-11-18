@@ -13,7 +13,9 @@ import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
-import Switch from "@mui/material/Switch";
+import Checkbox from "@mui/material/Checkbox";
+import Radio from "@mui/material/Radio";
+import RadioGroup from "@mui/material/RadioGroup";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
@@ -22,10 +24,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LoadingState } from "../../components/LoadingState";
 import { StatusChip } from "../../components/StatusChip";
 import { useFeedback } from "../../components/feedback/FeedbackProvider";
-import { sendPaymentNotice, startPortalSchedule, uploadPaymentProof, type NoticeInput } from "../../api/po";
+import { sendPaymentNotice, startSubmission, uploadPaymentProof, type NoticeInput } from "../../api/po";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "../../api/receipts";
-import type { RemittanceMonth } from "../../api/types";
-import { poKeys, useRemittances } from "../../queries/po";
+import type { RemittanceMonth, SubmissionKind } from "../../api/types";
+import { useDraftSubmission, useRemittances } from "../../queries/po";
 import { formatDate, formatPeriod, todayIso } from "../../utils/date";
 import { formatMoney } from "../../utils/format";
 import { PAYMENT_TEXT, SCHEDULE_TEXT, STAGE_TEXT, recentMonths } from "./poLabels";
@@ -35,55 +37,72 @@ function lastMonth(): string {
   return recentMonths(new Date(), 2)[1];
 }
 
-function StartScheduleDialog({ schemeId, onClose }: { schemeId: string; onClose: () => void }) {
+// Starts the combined submission (UAT 2026-11-08): the month due, or several earlier months of arrears.
+function StartSubmissionDialog({ schemeId, onClose }: { schemeId: string; onClose: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [month, setMonth] = useState(lastMonth());
-  const [supplementary, setSupplementary] = useState(false);
+  const due = lastMonth();
+  const earlier = recentMonths(new Date(), 14).filter((m) => m < due);
+  const [kind, setKind] = useState<SubmissionKind>("normal");
+  const [month, setMonth] = useState(due);
+  const [arrears, setArrears] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const months = kind === "normal" ? [month] : arrears;
 
   async function go() {
     setError(null);
     setBusy(true);
     try {
-      const s = await startPortalSchedule(schemeId, month, supplementary);
-      queryClient.invalidateQueries({ queryKey: poKeys.remittances(schemeId) });
-      navigate(`/po/schedules/${s.id}`);
+      const sub = await startSubmission(schemeId, kind, months);
+      queryClient.invalidateQueries({ queryKey: ["po"] });
+      navigate(`/po/submissions/${sub.id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't start the schedule.");
+      setError(e instanceof Error ? e.message : "Couldn't start.");
       setBusy(false);
     }
   }
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>Send a contribution schedule</DialogTitle>
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>Send contributions</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField select label="Contributions for" value={month} onChange={(e) => setMonth(e.target.value)}>
-            {recentMonths(new Date()).map((m) => (
-              <MenuItem key={m} value={m}>
-                {formatPeriod(m)}
-              </MenuItem>
-            ))}
-          </TextField>
-          <FormControlLabel
-            control={<Switch checked={supplementary} onChange={(e) => setSupplementary(e.target.checked)} />}
-            label="Supplementary (back pay or a correction to a month already sent)"
-          />
+          <Typography color="text.secondary">
+            Three steps, sent together with one code: the <b>schedule</b> (who gets what), the <b>payment</b> with its proof, and the
+            <b> new members' documents</b> if anyone joined.
+          </Typography>
+          <RadioGroup value={kind} onChange={(e) => setKind(e.target.value as SubmissionKind)}>
+            <FormControlLabel value="normal" control={<Radio />} label={<span><b>Normal</b> — the month due ({formatPeriod(due)}) or another single month</span>} />
+            <FormControlLabel value="arrears" control={<Radio />} label={<span><b>Arrears</b> — one or more earlier months not yet paid, with one payment</span>} />
+          </RadioGroup>
+          {kind === "normal" ? (
+            <TextField select label="Contributions for" value={month} onChange={(e) => setMonth(e.target.value)}>
+              {recentMonths(new Date()).map((m) => (
+                <MenuItem key={m} value={m}>{formatPeriod(m)}{m === due ? " (due now)" : ""}</MenuItem>
+              ))}
+            </TextField>
+          ) : (
+            <Box>
+              <Typography variant="body2" sx={{ mb: 0.5 }}>Months in arrears:</Typography>
+              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)" } }}>
+                {earlier.map((m) => (
+                  <FormControlLabel key={m} label={formatPeriod(m)} control={
+                    <Checkbox checked={arrears.includes(m)} onChange={(e) => setArrears(e.target.checked ? [...arrears, m] : arrears.filter((x) => x !== m))} />
+                  } />
+                ))}
+              </Box>
+            </Box>
+          )}
           <Typography variant="body2" color="text.secondary">
-            The schedule starts with every active member at the amounts their salary and rates give. Change what's different, or download
-            the spreadsheet, fill it in and upload it.
+            Each month's schedule starts with every active member at the amounts their salary and rates give, including GLA, brokerage and admin.
           </Typography>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={go} disabled={busy}>
-          {busy ? "Starting…" : "Start"}
-        </Button>
+        <Button variant="contained" onClick={go} disabled={busy || months.length === 0}>{busy ? "Starting…" : "Start"}</Button>
       </DialogActions>
     </Dialog>
   );
@@ -156,11 +175,12 @@ function NoticeDialog({ schemeId, onClose }: { schemeId: string; onClose: () => 
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" fullScreen={fullScreen}>
-      <DialogTitle>Tell us about a payment</DialogTitle>
+      <DialogTitle>Tell us about a payment (payment only)</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Typography color="text.secondary">
-            Once you have paid into the fund's bank account, tell us here. We confirm it against the bank statement and send you a receipt.
+            For a payment on its own — one payment covering several months, or a late part payment. To send a month's schedule with
+            its payment, use “Send contributions” instead. We confirm the payment against the bank statement and send you a receipt.
           </Typography>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField label="Amount paid (MWK)" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} inputMode="decimal" fullWidth autoFocus />
@@ -233,12 +253,13 @@ function MonthCard({ m }: { m: RemittanceMonth }) {
         {m.schedules.map((s) => (
           <Stack key={s.id} direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ justifyContent: "space-between" }}>
             <Box>
-              <Link component={RouterLink} to={`/po/schedules/${s.id}`} underline="hover" sx={{ fontWeight: 600 }}>
+              <Link component={RouterLink} to={s.submission_id && s.status === "draft" ? `/po/submissions/${s.submission_id}` : `/po/schedules/${s.id}`}
+                underline="hover" sx={{ fontWeight: 600 }}>
                 Schedule {s.reference}
               </Link>
               {s.supplementary && " (supplementary)"}
               <Typography variant="body2" color="text.secondary">
-                {s.line_count} member{s.line_count === 1 ? "" : "s"} · {formatMoney(s.total)}
+                {s.line_count} member{s.line_count === 1 ? "" : "s"} · {formatMoney(String(Number(s.total) + Number(s.total_charges)))}
                 {s.error_count > 0 && s.status === "draft" ? ` · ${s.error_count} row${s.error_count === 1 ? "" : "s"} to fix` : ""}
                 {s.credited_at ? ` · credited ${formatDate(s.credited_at)}` : s.submitted_at ? ` · sent ${formatDate(s.submitted_at)}` : ""}
                 {!s.from_portal ? " · prepared by your administrator" : ""}
@@ -281,21 +302,30 @@ function MonthCard({ m }: { m: RemittanceMonth }) {
 // the payments made, with where each has got to; start a schedule or a payment notice.
 export function PoRemittances({ schemeId }: { schemeId: string }) {
   const query = useRemittances(schemeId);
-  const [dialog, setDialog] = useState<"schedule" | "notice" | null>(null);
+  const draft = useDraftSubmission(schemeId);
+  const navigate = useNavigate();
+  const [dialog, setDialog] = useState<"submission" | "notice" | null>(null);
 
   return (
     <Stack spacing={2}>
       <Paper sx={{ p: { xs: 2, sm: 2.5 } }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
           <Typography color="text.secondary" sx={{ maxWidth: 560 }}>
-            Each month: send the schedule (who gets what), pay into the fund's bank account, and tell us about the payment.
+            Each month: pay into the fund's bank account, then send the contributions — the schedule, the payment with its proof and any
+            new members' documents, together.
           </Typography>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-            <Button variant="contained" onClick={() => setDialog("schedule")}>
-              Send a schedule
-            </Button>
+            {draft.data ? (
+              <Button variant="contained" onClick={() => navigate(`/po/submissions/${draft.data!.id}`)}>
+                Continue sending ({draft.data.months.map((m) => formatPeriod(m)).join(", ")})
+              </Button>
+            ) : (
+              <Button variant="contained" onClick={() => setDialog("submission")} disabled={draft.isLoading}>
+                Send contributions
+              </Button>
+            )}
             <Button variant="outlined" onClick={() => setDialog("notice")}>
-              Tell us about a payment
+              Payment only
             </Button>
           </Stack>
         </Stack>
@@ -307,7 +337,7 @@ export function PoRemittances({ schemeId }: { schemeId: string }) {
         </Alert>
       )}
       {query.data?.map((m) => <MonthCard key={m.month ?? "none"} m={m} />)}
-      {dialog === "schedule" && <StartScheduleDialog schemeId={schemeId} onClose={() => setDialog(null)} />}
+      {dialog === "submission" && <StartSubmissionDialog schemeId={schemeId} onClose={() => setDialog(null)} />}
       {dialog === "notice" && <NoticeDialog schemeId={schemeId} onClose={() => setDialog(null)} />}
     </Stack>
   );

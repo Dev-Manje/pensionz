@@ -3,7 +3,7 @@ import type { Schedule, ScheduleLineInput } from "./schedules";
 import type { PaymentMethod } from "./receipts";
 import type {
   KycApplication, MemberCorrectionInput, MemberImport, NewMemberInput, Organisation, PaymentDetail, PoDashboard, PortalMember, PortalMemberDetail, PortalRequest, PortalScheme,
-  RemittanceMonth,
+  RemittanceMonth, Submission, SubmissionKind,
 } from "./types";
 
 // Principal officer portal (/po). The server returns only the employers the
@@ -36,6 +36,31 @@ export const startPortalSchedule = (schemeId: string, contribution_month: string
   apiFetch<Schedule>(`/po/schemes/${schemeId}/schedules`, { method: "POST", body: JSON.stringify({ contribution_month, supplementary }) });
 
 export const getPortalSchedule = (id: string) => apiFetch<Schedule>(`/po/schedules/${id}`);
+
+// ---- combined submission (schedule(s) + payment + proof + new members' documents; one code)
+
+const upload = <T,>(path: string, file: File) => {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<T>(path, { method: "POST", body: form });
+};
+
+export const getDraftSubmission = (schemeId: string) => apiFetch<Submission | null>(`/po/schemes/${schemeId}/submissions/draft`);
+export const startSubmission = (schemeId: string, kind: SubmissionKind, months: string[]) =>
+  apiFetch<Submission>(`/po/schemes/${schemeId}/submissions`, { method: "POST", body: JSON.stringify({ kind, months }) });
+export const getSubmission = (id: string) => apiFetch<Submission>(`/po/submissions/${id}`);
+export const saveSubmissionPayment = (id: string, body: { amount: string | null; payment_date: string | null; payment_method: PaymentMethod | null;
+  payer_reference: string | null; notes: string | null }) =>
+  apiFetch<Submission>(`/po/submissions/${id}/payment`, { method: "PUT", body: JSON.stringify(body) });
+export const attachSubmissionProof = (id: string, file: File) => upload<Submission>(`/po/submissions/${id}/proof`, file);
+export const attachSubmissionDocuments = (id: string, file: File) => upload<Submission>(`/po/submissions/${id}/documents`, file);
+export const viewSubmissionProof = (id: string) => openFile(`/po/submissions/${id}/proof`);
+export const viewSubmissionDocuments = (id: string) => openFile(`/po/submissions/${id}/documents`);
+export const sendSubmission = (id: string, code: string) =>
+  apiFetch<Submission>(`/po/submissions/${id}/submit`, { method: "POST", body: JSON.stringify({ code }) });
+export const cancelSubmission = (id: string) => apiFetch<Submission>(`/po/submissions/${id}/cancel`, { method: "POST" });
+export const downloadScheduleSpreadsheet = (scheduleId: string, month: string) =>
+  downloadFile(`/po/schedules/${scheduleId}/spreadsheet`, `schedule-${month.slice(0, 7)}.xlsx`);
 
 export function uploadPortalSchedule(id: string, file: File) {
   const form = new FormData();

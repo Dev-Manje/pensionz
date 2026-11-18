@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, EmailStr, Field
 
-from app.models.contribution import PaymentMethod, ReceiptStatus, ScheduleStatus
+from app.models.contribution import PaymentMethod, ReceiptStatus, ScheduleStatus, SubmissionKind, SubmissionStatus
 from app.models.approval import ApprovalStatus
 from app.models.kyc import ApplicationStatus
 from app.models.member import MemberStatus
@@ -134,7 +134,9 @@ class RemittanceScheduleOut(BaseModel):
     month: date
     supplementary: bool
     status: ScheduleStatus
+    # Contributions; total_charges is GLA + brokerage + admin on top.
     total: Decimal
+    total_charges: Decimal
     line_count: int
     error_count: int
     submitted_at: datetime | None
@@ -143,6 +145,8 @@ class RemittanceScheduleOut(BaseModel):
     # Started in the portal (otherwise prepared by the administrator — read-only here).
     from_portal: bool
     editable: bool
+    # Sent as part of a combined submission (remittance redesign).
+    submission_id: uuid.UUID | None
 
 
 class PaymentOut(BaseModel):
@@ -185,6 +189,56 @@ class PaymentDetailOut(PaymentOut):
     # "receipt" | "acknowledgement" | None — the PDF the officer can download.
     document_kind: str | None
     schedules: list[RemittanceScheduleOut]
+    submission_id: uuid.UUID | None
+
+
+class SubmissionStartIn(BaseModel):
+    # normal | arrears
+    kind: SubmissionKind
+    months: list[date] = Field(min_length=1, max_length=24)
+
+
+class SubmissionPaymentIn(BaseModel):
+    amount: Decimal | None = Field(None, gt=0, max_digits=18, decimal_places=2)
+    payment_date: date | None = None
+    payment_method: PaymentMethod | None = None
+    payer_reference: str | None = Field(None, max_length=80)
+    notes: str | None = Field(None, max_length=1000)
+
+
+class SubmissionScheduleOut(RemittanceScheduleOut):
+    warning_count: int
+
+
+class SubmissionOut(BaseModel):
+    id: uuid.UUID
+    scheme_id: uuid.UUID
+    scheme_name: str
+    kind: SubmissionKind
+    status: SubmissionStatus
+    months: list[date]
+    schedules: list[SubmissionScheduleOut]
+    # Contributions (credited to members) + charges (GLA, brokerage, admin) = due.
+    contributions: Decimal
+    charges: Decimal
+    due: Decimal
+    errors: int
+    lines: int
+    amount: Decimal | None
+    payment_date: date | None
+    payment_method: PaymentMethod | None
+    payer_reference: str | None
+    notes: str | None
+    proof_filename: str | None
+    documents_filename: str | None
+    # "UMB01000017 Thoko Mwale" for each NEW member: their documents are needed (step 3).
+    new_members: list[str]
+    # What still stops it being sent (empty when ready, or once sent).
+    problems: list[str]
+    receipt_id: uuid.UUID | None
+    notice_number: str | None
+    submitted_at: datetime | None
+    created_at: datetime
 
 
 class StartScheduleIn(BaseModel):

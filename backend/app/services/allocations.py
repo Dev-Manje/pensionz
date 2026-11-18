@@ -47,8 +47,8 @@ MAKERS = (UserRole.contributions_officer,)
 CHECKERS = frozenset({UserRole.contributions_checker})
 ZERO = Decimal("0.00")
 INITIAL_ALLOCATION = 1
-FEE_GL = {FeeType.administration: "2500", FeeType.risk_premium: "2400", FeeType.investment_management: "2450",
-          FeeType.statutory_levy: "2350", FeeType.other: "2500"}
+FEE_GL = {FeeType.administration: "2500", FeeType.risk_premium: "2400", FeeType.brokerage: "2420",
+          FeeType.investment_management: "2450", FeeType.statutory_levy: "2350", FeeType.other: "2500"}
 COMPONENTS = {"employee": Component.employee, "employer": Component.employer, "voluntary": Component.voluntary, "severance": Component.severance}
 
 
@@ -112,6 +112,18 @@ def plan_for(db: Session, schedule: ContributionSchedule) -> Plan:
             amount = ledger.money(schedule.total * rule.rate / 100)
         if amount:
             plan.fees.append(FeeLine(rule.code, rule.name, rule.fee_type.value, rule.payer.value, rule.rate, amount, FEE_GL[rule.fee_type]))
+    # GLA / brokerage / admin (% of monthly salary): the employer pays them on top, as declared on each line
+    # (the schedule checks hold them to a rule); they go to the insurer, broker and administrator, never to members.
+    charge_rules = schedules.charge_rules(db, schedule.fund_id, schedule.scheme_id, schedule.contribution_month)
+    for key in schedules.CHARGES:
+        amount = sum((getattr(l, key) for l in schedule.lines), ZERO)
+        if not amount:
+            continue
+        rule = charge_rules.get(key)
+        if rule is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"The schedule has {schedules.CHARGE_LABELS[key]} but the employer has no "
+                                                          f"{schedules.CHARGE_LABELS[key]} rate any more — re-open the schedule")
+        plan.fees.append(FeeLine(rule.code, rule.name, rule.fee_type.value, FeePayer.employer.value, rule.rate, amount, FEE_GL[rule.fee_type]))
     for line_id, parts in plan.deductions.items():
         line = next(l for l in schedule.lines if l.id == line_id)
         if any(parts[k] > getattr(line, k) for k in parts):

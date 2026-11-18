@@ -11,7 +11,7 @@ import { LoadingState } from "../../components/LoadingState";
 import { StatusChip } from "../../components/StatusChip";
 import { useFeedback } from "../../components/feedback/FeedbackProvider";
 import {
-  cancelPortalSchedule, downloadPortalTemplate, fillPortalSchedule, removePortalLine, savePortalLine, submitPortalSchedule, uploadPortalSchedule,
+  cancelPortalSchedule, downloadScheduleSpreadsheet, fillPortalSchedule, removePortalLine, savePortalLine, submitPortalSchedule, uploadPortalSchedule,
 } from "../../api/po";
 import type { ScheduleLine, ScheduleLineInput } from "../../api/schedules";
 import { useMySchemes, usePortalSchedule, usePortalScheduleChange } from "../../queries/po";
@@ -66,6 +66,8 @@ export function PoSchedulePage() {
   const scheme = schemes.data?.find((x) => x.id === s.scheme_id);
   const back = scheme ? schemePath(scheme.id) : "/po";
   const status = SCHEDULE_TEXT[s.status];
+  // Part of a combined submission: it's sent from there, with the payment and documents.
+  const inSubmission = !!s.submission_id;
 
   async function run(a: Change, done: string) {
     try {
@@ -81,6 +83,7 @@ export function PoSchedulePage() {
       <Breadcrumbs>
         <Link component={RouterLink} to="/po" underline="hover" color="inherit">My schemes</Link>
         {scheme && <Link component={RouterLink} to={back} underline="hover" color="inherit">{scheme.name}</Link>}
+        {inSubmission && <Link component={RouterLink} to={`/po/submissions/${s.submission_id}`} underline="hover" color="inherit">Contributions</Link>}
         <Typography color="text.primary">{s.reference}</Typography>
       </Breadcrumbs>
       <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between", alignItems: { md: "flex-start" } }}>
@@ -98,12 +101,16 @@ export function PoSchedulePage() {
         </div>
         {s.can_edit && (
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-            <Button variant="contained" disabled={!!s.error_count || !s.line_count || change.isPending} onClick={() => setSending(true)}>
-              Send schedule
-            </Button>
+            {inSubmission ? (
+              <Button variant="contained" component={RouterLink} to={`/po/submissions/${s.submission_id}`}>Back to sending</Button>
+            ) : (
+              <Button variant="contained" disabled={!!s.error_count || !s.line_count || change.isPending} onClick={() => setSending(true)}>
+                Send schedule
+              </Button>
+            )}
             <Button onClick={() => setEditing("new")}>Add member</Button>
             <Button onClick={() => fileInput.current?.click()}>Upload spreadsheet</Button>
-            <Button onClick={() => downloadPortalTemplate(s.scheme_id, s.contribution_month).catch((e) => feedback.error(e.message))}>
+            <Button onClick={() => downloadScheduleSpreadsheet(s.id, s.contribution_month).catch((e) => feedback.error(e.message))}>
               Download spreadsheet
             </Button>
             <input ref={fileInput} type="file" hidden accept=".xlsx,.csv"
@@ -126,7 +133,9 @@ export function PoSchedulePage() {
         </Alert>
       )}
       {s.can_edit && !s.error_count && !s.warning_count && s.line_count > 0 && (
-        <Alert severity="success">Every row checks out. Send the schedule when it matches what you are paying.</Alert>
+        <Alert severity="success">
+          {inSubmission ? "Every row checks out. Go back to sending to give the payment details." : "Every row checks out. Send the schedule when it matches what you are paying."}
+        </Alert>
       )}
       {s.status === "ready" && (
         <Alert severity="info">
@@ -143,7 +152,7 @@ export function PoSchedulePage() {
           <Button onClick={() => run({ kind: "fill" }, "Members missing from the schedule were added at their expected amounts.")}>
             Add missing members
           </Button>
-          <Button color="error" onClick={async () => {
+          {!inSubmission && <Button color="error" onClick={async () => {
             if (!window.confirm("Throw this draft away? Nothing has been sent.")) return;
             try {
               await change.mutateAsync({ kind: "cancel" });
@@ -154,7 +163,7 @@ export function PoSchedulePage() {
             }
           }}>
             Throw away draft
-          </Button>
+          </Button>}
         </Stack>
       )}
       {editing && (

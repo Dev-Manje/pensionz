@@ -22,7 +22,10 @@ LIMITS = {
     FeeBasis.pct_contributions: (Decimal("0"), Decimal("100")),
     FeeBasis.pct_assets: (Decimal("0"), Decimal("10")),  # per year
     FeeBasis.flat_per_member: (Decimal("0"), Decimal("10000000")),
+    FeeBasis.pct_salary: (Decimal("0"), Decimal("100")),
 }
+# Charged on each contribution, so worked out when the schedule is.
+PER_CONTRIBUTION = frozenset({FeeBasis.pct_contributions, FeeBasis.pct_salary})
 
 
 def _validate(db: Session, fund: Fund, values: dict, existing: FeeRule | None) -> None:
@@ -31,10 +34,13 @@ def _validate(db: Session, fund: Fund, values: dict, existing: FeeRule | None) -
     if not (low <= values["rate"] <= high):
         unit = "MWK" if basis == FeeBasis.flat_per_member else "%"
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"The rate must be between {low} and {high} {unit}".replace(" %", "%"))
-    if basis == FeeBasis.pct_contributions and frequency != FeeFrequency.per_contribution:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A % of contributions fee is charged on each contribution")
-    if basis != FeeBasis.pct_contributions and frequency == FeeFrequency.per_contribution:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Only a % of contributions fee is charged per contribution — choose how often to charge it")
+    if basis in PER_CONTRIBUTION and frequency != FeeFrequency.per_contribution:
+        what = "contributions" if basis == FeeBasis.pct_contributions else "monthly salary"
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"A % of {what} fee is charged on each contribution")
+    if basis not in PER_CONTRIBUTION and frequency == FeeFrequency.per_contribution:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Only a % of contributions or % of salary fee is charged per contribution — choose how often to charge it")
+    if basis == FeeBasis.pct_salary and values["payer"] != FeePayer.employer:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A % of salary fee is paid by the employer, on top of the contributions")
     if values["effective_to"] and values["effective_to"] <= values["effective_from"]:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "The end date must be after the start date")
     scheme_id = values["scheme_id"]

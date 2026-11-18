@@ -197,6 +197,12 @@ def invoice(db: Session, scheme: Scheme, month: date, printed: date) -> bytes:
             amount = ledger.money(contributions * rule.rate / 100)
             if amount:
                 fees.append((rule, amount))
+    # GLA / brokerage / admin: % of each member's salary, on top (remittance redesign, UAT 2026-11-18).
+    rules = schedules.charge_rules(db, fund.id, scheme.id, month)
+    charges = {key: sum((schedules.charges_for(rules, e.salary).get(key, ZERO) for _, e in lines), ZERO) for key in rules}
+    for key, amount in charges.items():
+        if amount:
+            fees.append((rules[key], amount))
     total = contributions + sum((a for _, a in fees), ZERO)
     due = arrears.due_date(scheme, month)
     reference = f"{scheme.code}-{month:%Y%m}"
@@ -220,7 +226,8 @@ def invoice(db: Session, scheme: Scheme, month: date, printed: date) -> bytes:
     ))
     if fees:
         story += [Spacer(1, 6), _grid(["Fee (paid by the employer)", "Rate", "Amount"],
-                                      [[r.name, f"{r.rate.normalize():f}% of contributions", _amt(a)] for r, a in fees],
+                                      [[r.name, f"{r.rate.normalize():f}% of {'salary' if r.basis == FeeBasis.pct_salary else 'contributions'}",
+                                        _amt(a)] for r, a in fees],
                                       [0.5, 0.3, 0.2], {2})]
     story += [Spacer(1, 6), _facts([("Total due", f"<b>{_money(total)}</b>")])]
     if missing:

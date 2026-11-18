@@ -158,7 +158,7 @@ def document(receipt_id: uuid.UUID, db: Session = Depends(get_db), user: User = 
     fund = db.get(Fund, receipt.fund_id)
     scheme = db.get(Scheme, receipt.scheme_id)
     account = db.get(FundBankAccount, receipt.bank_account_id) if receipt.bank_account_id and which == "receipt" else None
-    content = receipt_document.render(fund, scheme, account, receipt, receipts.today())
+    content = receipt_document.render(fund, scheme, account, receipt, receipts.today(), receipt_document.sent_with(db, receipt))
     audit.record(db, user.id, "contribution_receipt", receipt.id, "document_printed", after={"kind": which}, fund_id=receipt.fund_id)
     db.commit()
     name = receipt.receipt_number if which == "receipt" else f"acknowledgement-{receipt.notice_number}"

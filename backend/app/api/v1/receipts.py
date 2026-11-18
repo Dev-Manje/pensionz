@@ -17,7 +17,7 @@ from app.schemas.approval import ApprovalOut
 from app.schemas.contribution import (
     AgeingBucketOut, DeclineIn, IdentifyIn, ReceiptCaptureIn, ReceiptConfirmIn, ReceiptOut, ReceiptPage,
 )
-from app.services import audit, fund_access, ledger
+from app.services import audit, fund_access, ledger, submissions
 from app.services import receipts as service
 from app.services.io import receipt_document
 
@@ -52,8 +52,19 @@ def receipt_out(db: Session, r: ContributionReceipt, user: User) -> ReceiptOut:
         journal_reference=ledger.entry_ref(entry) if entry else None,
         can_confirm=is_maker and r.status == ReceiptStatus.notified,
         can_identify=is_maker and r.status == ReceiptStatus.confirmed and r.scheme_id is None,
-        document_kind=receipt_document.kind(r),
+        document_kind=receipt_document.kind(r), submission=_submission(db, r),
     )
+
+
+def _submission(db: Session, r: ContributionReceipt) -> dict | None:
+    sub = submissions.for_receipt(db, r.id)
+    if sub is None:
+        return None
+    live = submissions.live_schedules(sub)
+    return {"id": sub.id, "kind": sub.kind.value, **{k: v for k, v in submissions.totals(sub).items() if k in ("contributions", "charges", "due")},
+            "schedules": [{"id": s.id, "reference": s.reference, "month": s.contribution_month, "status": s.status, "line_count": s.line_count,
+                           "total": s.total, "total_charges": s.total_charges} for s in live],
+            "documents_filename": sub.documents_filename, "new_members": submissions.new_members(sub)}
 
 
 @router.get("/funds/{fund_id}/receipts", response_model=ReceiptPage)
@@ -150,6 +161,20 @@ def download_proof(receipt_id: uuid.UUID, db: Session = Depends(get_db), user: U
                     headers={"Content-Disposition": f'inline; filename="{safe}"', "Cache-Control": "no-store"})
 
 
+@router.get("/receipts/{receipt_id}/submission-documents")
+def submission_documents(receipt_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require_staff)) -> Response:
+    """The new members' documents the officer sent with this payment (application forms, IDs)."""
+    receipt = get_receipt(db, user, receipt_id)
+    sub = submissions.for_receipt(db, receipt.id)
+    if sub is None or sub.documents_storage_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No documents were sent with this payment")
+    audit.record(db, user.id, "remittance_submission", sub.id, "documents_viewed", fund_id=sub.fund_id)
+    db.commit()
+    safe = "".join(c for c in (sub.documents_filename or "documents") if c.isalnum() or c in "._- ") or "documents"
+    return Response(content=storage.download_file(sub.documents_storage_key), media_type=sub.documents_content_type,
+                    headers={"Content-Disposition": f'inline; filename="{safe}"', "Cache-Control": "no-store"})
+
+
 @router.get("/receipts/{receipt_id}/document")
 def document(receipt_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require_staff)) -> Response:
     """The official receipt (confirmed money) or the acknowledgement of a payment notice, as PDF (FR-CON-010)."""
@@ -160,7 +185,7 @@ def document(receipt_id: uuid.UUID, db: Session = Depends(get_db), user: User = 
     fund = db.get(Fund, receipt.fund_id)
     scheme = db.get(Scheme, receipt.scheme_id) if receipt.scheme_id else None
     account = db.get(FundBankAccount, receipt.bank_account_id) if receipt.bank_account_id and which == "receipt" else None
-    content = receipt_document.render(fund, scheme, account, receipt, service.today())
+    content = receipt_document.render(fund, scheme, account, receipt, service.today(), receipt_document.sent_with(db, receipt))
     audit.record(db, user.id, "contribution_receipt", receipt.id, "document_printed", after={"kind": which}, fund_id=receipt.fund_id)
     db.commit()
     name = receipt.receipt_number if which == "receipt" else f"acknowledgement-{receipt.notice_number}"

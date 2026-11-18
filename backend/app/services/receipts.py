@@ -148,7 +148,7 @@ def _submit_confirmation(db: Session, user: User, fund: Fund, receipt: Contribut
 
 
 def submit_notice(db: Session, user: User, scheme: Scheme, *, amount: Decimal, payment_date: date, payment_method: PaymentMethod,
-                  payer_reference: str | None, contribution_month: date | None, notes: str | None) -> ContributionReceipt:
+                  payer_reference: str | None, contribution_month: date | None, notes: str | None, commit: bool = True) -> ContributionReceipt:
     if not user.has_role(UserRole.principal_officer) or db.execute(
         select(SchemeOfficer.id).where(SchemeOfficer.scheme_id == scheme.id, SchemeOfficer.user_id == user.id)
     ).first() is None:
@@ -172,8 +172,9 @@ def submit_notice(db: Session, user: User, scheme: Scheme, *, amount: Decimal, p
                               f"{scheme.name} says it paid {money_label(receipt.notified_amount)} on {payment_date:%d/%m/%Y}. "
                               "Confirm it against the bank statement.", link=f"/contributions/receipts/{receipt.id}",
                               entity_type="contribution_receipt", entity_id=receipt.id, email=False)
-    db.commit()
-    db.refresh(receipt)
+    if commit:
+        db.commit()
+        db.refresh(receipt)
     return receipt
 
 

@@ -122,6 +122,28 @@ export function ReceiptDetailPage() {
         <DetailField label="Notes">{r.notes}</DetailField>
       </DetailSection>
 
+      {r.submission && (
+        <DetailSection title={r.submission.kind === "arrears" ? "Sent with this notice (arrears)" : "Sent with this notice"}>
+          <DetailField label="Schedules">
+            {r.submission.schedules.map((s) => (
+              <span key={s.id} style={{ display: "block" }}>
+                <Link component={RouterLink} to={`/contributions/schedules/${s.id}`}>{s.reference}</Link> · {formatPeriod(s.month)} · {s.line_count} members
+              </span>
+            ))}
+          </DetailField>
+          <DetailField label="Due">
+            {formatMoney(r.submission.due)} (contributions {formatMoney(r.submission.contributions)} + GLA, brokerage, admin {formatMoney(r.submission.charges)})
+          </DetailField>
+          <DetailField label="New members' documents">
+            {r.submission.documents_filename ? (
+              <Link component="button" onClick={() => openFile(`/receipts/${r.id}/submission-documents`)}>{r.submission.documents_filename}</Link>
+            ) : r.submission.new_members.length ? "—" : "None needed (no new members)"}
+            {r.submission.new_members.length > 0 && (
+              <Typography variant="body2" color="text.secondary">For {r.submission.new_members.join("; ")}</Typography>
+            )}
+          </DetailField>
+        </DetailSection>
+      )}
       <DetailSection title="Trail">
         {r.notified_by && <DetailField label="Notice from">{`${r.notified_by} · ${formatDateTime(r.created_at)}`}</DetailField>}
         <DetailField label="Captured by">{r.captured_by}</DetailField>

@@ -58,6 +58,7 @@ FUND_CHART: list[tuple[str, str, AccountClass]] = [
     ("2300", "PAYE / Benefit Tax Payable", AccountClass.liability),
     ("2350", "Statutory Levies Payable", AccountClass.liability),
     ("2400", "Risk Premiums Payable", AccountClass.liability),
+    ("2420", "Brokerage Payable", AccountClass.liability),
     ("2450", "Investment Management Fees Payable", AccountClass.liability),
     ("2500", "Administration Fees Payable", AccountClass.liability),
     ("2600", "Forfeiture / Reserve Account", AccountClass.liability),

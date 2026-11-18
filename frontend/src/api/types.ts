@@ -626,20 +626,22 @@ export type ListRow = Record<string, unknown> & { id: string; pending_approval_i
 
 // ---- Fee rules (FR-CFG-008)
 
-export type FeeType = "administration" | "investment_management" | "risk_premium" | "statutory_levy" | "other";
-export type FeeBasis = "pct_contributions" | "pct_assets" | "flat_per_member";
+export type FeeType = "administration" | "investment_management" | "risk_premium" | "brokerage" | "statutory_levy" | "other";
+export type FeeBasis = "pct_contributions" | "pct_salary" | "pct_assets" | "flat_per_member";
 export type FeePayer = "fund" | "employer" | "member";
 export type FeeFrequency = "per_contribution" | "monthly" | "quarterly" | "annually";
 
 export const FEE_TYPE_LABELS: Record<FeeType, string> = {
   administration: "Administration",
   investment_management: "Investment management",
-  risk_premium: "Risk premium",
+  risk_premium: "Risk premium (GLA)",
+  brokerage: "Brokerage",
   statutory_levy: "Statutory levy",
   other: "Other",
 };
 export const FEE_BASIS_LABELS: Record<FeeBasis, string> = {
   pct_contributions: "% of contributions",
+  pct_salary: "% of monthly salary (on the schedule)",
   pct_assets: "% of assets a year",
   flat_per_member: "Flat amount per member",
 };
@@ -1031,13 +1033,47 @@ export interface RemittanceSchedule {
   month: string;
   supplementary: boolean;
   status: "draft" | "ready" | "allocated" | "cancelled";
+  // Contributions; total_charges is GLA + brokerage + admin on top.
   total: string;
+  total_charges: string;
   line_count: number;
   error_count: number;
   submitted_at: string | null;
   credited_at: string | null;
   from_portal: boolean;
   editable: boolean;
+  submission_id: string | null;
+}
+
+// The officer's combined contribution submission: schedule(s) → payment + proof → new members' documents.
+export type SubmissionKind = "normal" | "arrears";
+
+export interface Submission {
+  id: string;
+  scheme_id: string;
+  scheme_name: string;
+  kind: SubmissionKind;
+  status: "draft" | "submitted" | "cancelled";
+  months: string[];
+  schedules: (RemittanceSchedule & { warning_count: number })[];
+  contributions: string;
+  charges: string;
+  due: string;
+  errors: number;
+  lines: number;
+  amount: string | null;
+  payment_date: string | null;
+  payment_method: import("./receipts").PaymentMethod | null;
+  payer_reference: string | null;
+  notes: string | null;
+  proof_filename: string | null;
+  documents_filename: string | null;
+  new_members: string[];
+  problems: string[];
+  receipt_id: string | null;
+  notice_number: string | null;
+  submitted_at: string | null;
+  created_at: string;
 }
 
 export interface Payment {
@@ -1076,6 +1112,7 @@ export interface PaymentDetail extends Payment {
   can_add_proof: boolean;
   document_kind: "receipt" | "acknowledgement" | null;
   schedules: RemittanceSchedule[];
+  submission_id: string | null;
 }
 
 // ---- Principal officer portal: members (HR-level facts only) and requests

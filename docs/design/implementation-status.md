@@ -525,6 +525,28 @@ used_at).
   stage as on the dashboard, `schedule_total` = sent schedules only, `paid` (confirmed), `noted` (pending).
 - Dashboard activity items carry a portal `link`; the remittance card links to the month's schedule.
 
+### Remittance redesign: combined submission and employer charges — 2026-11-18 (UAT, decided 2026-11-08)
+
+- **Charges**: fee basis `pct_salary` ("% of monthly salary", employer-paid, per contribution) and fee type `brokerage`;
+  GL 2420 Brokerage Payable. An employer's GLA (`risk_premium`), brokerage and administration rules on that basis
+  become per-line `gla` / `brokerage` / `admin` on the schedule (prefilled; no rule → error; differs from rate × salary
+  → warning) and replace the fund-wide rule of the same type. Allocation posts them Dr 2100 / Cr 2400 / 2420 / 2500 as
+  employer fees; members get full EE/ER/AVC. `schedule.total` stays contributions; `total_charges` is on top.
+- **Line status** `change`: NEW (joined the fund in the month), AMEND (salary effective in the month or a member
+  correction audited during it), ACTIVE.
+- **Spreadsheet** (`io/contribution_schedule.py`): title, rates row, headings Ser No | Member number | Employee no |
+  Member | Scheme | Monthly salary | EE | ER | AVC | GLA | Brokerage | Admin | Total (formula) | Status, totals row;
+  the reader finds the heading row and accepts the earlier headings. `GET /po/schedules/{id}/spreadsheet` = the draft's lines.
+- **`remittance_submission`** (`services/submissions.py`, `api/v1/po_submissions.py`): kind normal (one month) or
+  arrears (earlier months); a prefilled draft schedule per month; payment + proof (required) + new members' documents
+  (required when any line is NEW); `problems()` lists what's missing; submit checks first, then the `remit` code, then in
+  one transaction creates the payment notice (with the proof), hands the schedules over and links both. One draft per
+  employer. Staff see it on the receipt (`submission`) with `GET /receipts/{id}/submission-documents`; the
+  acknowledgement PDF lists what was sent. "Payment only" notices remain for odd cases.
+- Officer screens: Remittances → Send contributions / Continue sending / Payment only; `/po/submissions/:id` stepper
+  (Schedule → Payment → New members' documents → Check and send). Contribution invoice includes the charges.
+- Known gap: arrears count contributions only — unpaid GLA/brokerage/admin aren't tracked as arrears yet.
+
 ### Members from the portal (FR-PRT-001, FR-PRT-005) — 2026-11-03
 
 - `services/portal_members.py` + `api/v1/po_members.py`. HR-level facts only: account code, employee number, name,

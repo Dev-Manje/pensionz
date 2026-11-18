@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  getDashboard, getOrganisation, getPayment, getPortalImport, getPortalMember, getPortalRequest, getPortalSchedule, getRemittances, listMySchemes,
+  getDashboard, getDraftSubmission, getOrganisation, getPayment, getSubmission, getPortalImport, getPortalMember, getPortalRequest, getPortalSchedule, getRemittances, listMySchemes,
   listPortalCategories, listPortalMembers, listPortalRequests,
 } from "../api/po";
 import type { Schedule } from "../api/schedules";
@@ -13,7 +13,17 @@ export const poKeys = {
   remittances: (schemeId: string) => ["po", "remittances", schemeId] as const,
   schedule: (id: string) => ["po", "schedule", id] as const,
   payment: (id: string) => ["po", "payment", id] as const,
+  submission: (id: string) => ["po", "submission", id] as const,
+  draftSubmission: (schemeId: string) => ["po", "draft-submission", schemeId] as const,
 };
+
+export function useSubmission(id: string | undefined) {
+  return useQuery({ queryKey: poKeys.submission(id ?? ""), queryFn: () => getSubmission(id!), enabled: !!id });
+}
+
+export function useDraftSubmission(schemeId: string) {
+  return useQuery({ queryKey: poKeys.draftSubmission(schemeId), queryFn: () => getDraftSubmission(schemeId) });
+}
 
 export function useMySchemes() {
   return useQuery({ queryKey: poKeys.schemes, queryFn: listMySchemes });
@@ -47,6 +57,7 @@ export function usePortalScheduleChange<A>(id: string, fn: (args: A) => Promise<
     onSuccess: (data) => {
       qc.setQueryData(poKeys.schedule(id), data);
       qc.invalidateQueries({ queryKey: ["po", "remittances"] });
+      qc.invalidateQueries({ queryKey: ["po", "submission"] });
       qc.invalidateQueries({ queryKey: poKeys.dashboard });
     },
   });

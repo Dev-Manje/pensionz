@@ -100,7 +100,7 @@ def test_row_errors_block_sending_without_using_the_code(client, db, scheme, off
                       json={"account_code": "NOPE001", "employee": "100", "employer": "200"}).json()
     assert bad["error_count"] == 1
     line = next(l for l in bad["lines"] if l["account_code"] == "NOPE001")
-    assert line["errors"] == ["No member of this fund has that account code"]
+    assert line["errors"] == ["No member of this fund has that member number"]
     code = code_for(client, db, officer)
     refused = client.post(f"{PO}/schedules/{s['id']}/submit", headers=auth_headers(officer), json={"code": code})
     assert refused.status_code == 400 and "1 row(s) with errors" in refused.json()["detail"]

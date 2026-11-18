@@ -41,7 +41,7 @@ def _summary_values(db: Session, s: ContributionSchedule) -> dict:
         id=s.id, fund_id=s.fund_id, scheme_id=s.scheme_id, employer=f"{scheme.code} — {scheme.name}", contribution_month=s.contribution_month,
         supplementary=s.supplementary, reference=s.reference, status=s.status, source=s.source, filename=s.filename,
         total_employee=s.total_employee, total_employer=s.total_employer, total_voluntary=s.total_voluntary, total_severance=s.total_severance,
-        total=s.total, line_count=s.line_count, error_count=s.error_count, warning_count=s.warning_count,
+        total=s.total, total_charges=s.total_charges, submission_id=s.submission_id, line_count=s.line_count, error_count=s.error_count, warning_count=s.warning_count,
         created_by=_name(db, s.created_by_user_id), created_at=s.created_at, submitted_by=_name(db, s.submitted_by_user_id),
         submitted_at=s.submitted_at,
     )
@@ -55,7 +55,8 @@ def schedule_out(db: Session, s: ContributionSchedule, user: User) -> ScheduleOu
 
 
 def _line_values(p: ScheduleLineIn) -> service.LineValues:
-    return service.LineValues(p.account_code, p.employee_no, p.member_name, p.pensionable_salary, p.employee, p.employer, p.voluntary, p.severance)
+    return service.LineValues(p.account_code, p.employee_no, p.member_name, p.pensionable_salary, p.employee, p.employer, p.voluntary, p.severance,
+                              p.gla, p.brokerage, p.admin)
 
 
 @router.get("/funds/{fund_id}/schedules", response_model=SchedulePage)

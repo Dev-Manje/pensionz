@@ -17,7 +17,7 @@ spec = importlib.util.spec_from_file_location("uat_build", pathlib.Path(__file__
 B = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(B)
 
-VERSION = "1.2"
+VERSION = "1.3"
 OFFICER = "tamanda.banda@uat.pensionz.dev"
 
 LOGINS = [
@@ -40,6 +40,11 @@ FIXED_DEFECTS = [
     ("UAT-003", "1.13, 2.5", "Statement of contributions now shows what members were actually credited, after fees they pay. Before, it showed the amounts before fees."),
     ("UAT-002", "2.5", "\"Age of the overdue amount\" now appears once on the arrears statement. Before, it repeated after each \"Not due yet\" line."),
     ("UAT-004", "1.14", "References such as KAPIR01-202610 now stay on one line on the client statement and transaction trail."),
+    ("UAT-011–015", "1.7", "Member upload: empty rows and lone dashes are ignored; Nationality and Bank are drop-downs; dates are date cells "
+                           "(dd/mm/yyyy); the template shows the date members can join from and refuses earlier dates; clearer join-date message."),
+    ("UAT-016", "1.7", "Officers see each member's details, correct them, and cancel a member added in error (no checker)."),
+    ("UAT-018", "1.9", "Proof of payment goes with the payment. The remittance redesign (tests 1.8 and 1.9) sends the schedule, the payment with its "
+                       "proof and the new members' documents together, with one code and one acknowledgement."),
 ]
 
 MEMBERS = [
@@ -48,17 +53,21 @@ MEMBERS = [
     ("Thandiwe Gondwe", "Female, born 02/11/1995", "KGM-UAT-003", "KG003", "300,000", "thandiwe.gondwe@uat.pensionz.dev"),
 ]
 
+# GLA 1.2%, brokerage 0.3% and admin 1.5% of monthly salary, paid by Kapiri on top (test 1.8). Members are credited
+# their full EE and ER: Kapiri's own admin rule replaces the fund's 1.5% member-paid administration fee.
 ANSWERS = [
-    ("Chifundo Phiri", "25,000.00 / 50,000.00", "375.00 / 750.00", "24,625.00", "49,250.00", "73,875.00"),
-    ("Limbani Mvula", "20,000.00 / 40,000.00", "300.00 / 600.00", "19,700.00", "39,400.00", "59,100.00"),
-    ("Thandiwe Gondwe", "15,000.00 / 30,000.00", "225.00 / 450.00", "14,775.00", "29,550.00", "44,325.00"),
-    ("Total", "60,000.00 / 120,000.00", "2,700.00", "59,100.00", "118,200.00", "177,300.00"),
+    ("Chifundo Phiri", "25,000.00 / 50,000.00", "6,000.00 / 1,500.00 / 7,500.00", "91,000.00", "25,000.00", "50,000.00", "75,000.00"),
+    ("Limbani Mvula", "20,000.00 / 40,000.00", "4,800.00 / 1,200.00 / 6,000.00", "72,000.00", "20,000.00", "40,000.00", "60,000.00"),
+    ("Thandiwe Gondwe", "15,000.00 / 30,000.00", "3,600.00 / 900.00 / 4,500.00", "54,000.00", "15,000.00", "30,000.00", "45,000.00"),
+    ("Total", "60,000.00 / 120,000.00", "14,400.00 / 3,600.00 / 18,000.00", "216,000.00", "60,000.00", "120,000.00", "180,000.00"),
 ]
 
 LEDGER = [
-    ("1000 Fund Bank — Contributions Collection", "29,464,650.17", "+180,000.00", "29,644,650.17"),
-    ("2000 Member Fund Credits", "29,080,923.75", "+177,300.00", "29,258,223.75"),
-    ("2500 Administration Fees Payable", "383,726.42", "+2,700.00", "386,426.42"),
+    ("1000 Fund Bank — Contributions Collection", "29,464,650.17", "+216,000.00", "29,680,650.17"),
+    ("2000 Member Fund Credits", "29,080,923.75", "+180,000.00", "29,260,923.75"),
+    ("2400 Risk Premiums Payable (GLA, to the insurer)", "0.00", "+14,400.00", "14,400.00"),
+    ("2420 Brokerage Payable (to the broker)", "0.00", "+3,600.00", "3,600.00"),
+    ("2500 Administration Fees Payable", "383,726.42", "+18,000.00", "401,726.42"),
 ]
 
 SCENARIO_1 = [
@@ -118,49 +127,68 @@ SCENARIO_1 = [
          expect=["Each member is added at once, without an approval, and their page opens with the account number. On freshly loaded data the numbers are UMB01000017, 018 and 019.",
                  "The repeat is refused: \"This looks like a member already on record\", naming the member.",
                  "Members lists all three with their salaries."]),
-    dict(id="1.8", title="Officer uploads the contributions", login=OFFICER,
-         steps=["Remittances → Send a schedule → contributions for October 2026 → Start.",
-                "Download spreadsheet. Check the three rows, then change one account code to UMB01999999 and save.",
-                "Upload spreadsheet and look at the result.",
-                "Correct the account code and upload again.",
-                "Send schedule. Enter the emailed code. Send schedule."],
-         expect=["The spreadsheet is prefilled with each member's salary and the amounts in the known answers table.",
-                 "The wrong code shows as a row error, \"No member of this fund has that account code\", and the schedule can't be sent.",
-                 "After correcting, there are 3 lines, no errors and a total of 180,000.00. Once sent, the month shows Being processed."]),
-    dict(id="1.9", title="Officer reports the payment", login=OFFICER,
-         steps=["Remittances → Tell us about a payment: amount 180,000.00, today, EFT, your reference KGM-OCT, for contributions of October 2026. Continue, enter the code, Send notice.",
-                "Open the payment. Attach file: docs/uat/sample-files/proof-of-payment-SAMPLE.pdf.",
-                "Download acknowledgement (PDF)."],
-         expect=["The PDF is titled Acknowledgement of payment notice, has a notice number (UMB01-N…) and says it is not a receipt. Amount MWK 180,000.00, reference KGM-OCT."]),
+    dict(id="1.8", title="Scheme setup sets Kapiri's GLA, brokerage and admin", login="config.maker@, then config.checker@",
+         steps=["As config.maker@ open Funds → UMB01 → Fees → Add a fee rule. Code KGLA, name Kapiri GLA, applies to KAPIR01 — Kapiri Grain Millers, "
+                "fee Risk premium (GLA), charged as % of monthly salary, rate 1.2, from 01/10/2026. Look at Paid by. Send for approval.",
+                "Add two more the same way: KBRK Kapiri brokerage, fee Brokerage, rate 0.3; KADM Kapiri admin, fee Administration, rate 1.5.",
+                "As config.checker@ approve the three requests in Approvals."],
+         expect=["With % of monthly salary, Paid by offers only The employer, and Charged only On each contribution.",
+                 "Nothing applies until the checker approves. Afterwards the Fees tab lists KGLA, KBRK and KADM for KAPIR01; KADM replaces the fund's "
+                 "1.5% member-paid administration fee for Kapiri only."]),
+    dict(id="1.9", title="Officer sends the October contributions", login=OFFICER,
+         steps=["Remittances → Send contributions → Normal, October 2026 → Start.",
+                "Step 1, Schedule: Download spreadsheet. Check the rates row and the three rows, then change one member number to UMB01999999, save and "
+                "Upload spreadsheet. Then correct it and upload again.",
+                "Step 2, Payment: amount 216,000.00, today, EFT, your reference KGM-OCT. Save payment details. Attach file: "
+                "docs/uat/sample-files/proof-of-payment-SAMPLE.pdf.",
+                "Open step 4, Check and send, and read what it still needs.",
+                "Step 3, New members' documents: attach docs/uat/sample-files/director-national-id-SAMPLE.pdf (standing in for the application forms).",
+                "Step 4: Send contributions. Enter the emailed code. Send. Then choose Acknowledgement (PDF)."],
+         expect=["The spreadsheet has the headings Ser No, Member number, Employee no, Member, Scheme, Monthly salary, EE, ER, AVC, GLA, Brokerage, Admin, "
+                 "Total, Status, and above them the rates 5%, 10%, 1.2%, 0.3%, 1.5%. Each row matches the known answers table and its Status is NEW.",
+                 "The wrong number shows as a row error, \"No member of this fund has that member number\". After correcting: 3 rows, no errors.",
+                 "Step 2 says due MWK 216,000.00: contributions 180,000.00 plus GLA, brokerage and admin 36,000.00.",
+                 "Check and send lists \"Attach the new members' documents\" (all three are NEW) and Send contributions stays unavailable until it is attached.",
+                 "After sending: one acknowledgement, Acknowledgement of payment notice with a notice number (UMB01-N…), saying it is not a receipt, "
+                 "MWK 216,000.00, reference KGM-OCT, and under Sent with this notice: KAPIR01-202610, Oct 2026, 3 members, 180,000.00 + 36,000.00 = "
+                 "216,000.00, the proof of payment and the documents file. Remittances shows October 2026 as being processed."]),
     dict(id="1.10", title="Pension administrator confirms the money", login="contributions@, then contributions.checker@",
-         steps=["As contributions@ open Contributions → fund UMB01 → Money received → the Kapiri notice. View the proof of payment.",
-                "Confirm against bank: amount 180,000.00, value date today, the collections account, bank reference FT-KGM-OCT. Send for confirmation.",
+         steps=["As contributions@ open Contributions → fund UMB01 → Money received → the Kapiri notice. Look at Sent with this notice. "
+                "View the proof of payment and the new members' documents.",
+                "Confirm against bank: amount 216,000.00, value date today, the collections account, bank reference FT-KGM-OCT. Send for confirmation.",
                 "As contributions.checker@ approve it in Approvals.",
                 "As the officer open the payment and choose Download receipt (PDF)."],
-         expect=["Nothing is confirmed until the checker approves.",
-                 "The PDF is an Official receipt with a receipt number (UMB01-R…) different from the notice number. It shows MWK 180,000.00, One hundred and eighty thousand kwacha only, and bank reference FT-KGM-OCT."]),
+         expect=["Sent with this notice shows schedule KAPIR01-202610 and due MWK 216,000.00 (contributions 180,000.00 + GLA, brokerage, admin "
+                 "36,000.00); both files open.",
+                 "Nothing is confirmed until the checker approves.",
+                 "The PDF is an Official receipt with a receipt number (UMB01-R…) different from the notice number. It shows MWK 216,000.00, "
+                 "Two hundred and sixteen thousand kwacha only, and bank reference FT-KGM-OCT."]),
     dict(id="1.11", title="Pension administrator credits the members", login="contributions@, then contributions.checker@",
-         steps=["As contributions@ open Contributions → Schedules → KAPIR01-202610. Check the Allocation section. Send allocation for approval.",
+         steps=["As contributions@ open Contributions → Schedules → KAPIR01-202610. Check the GLA, Brokerage and Admin columns and the Allocation section. "
+                "Send allocation for approval.",
                 "As contributions.checker@ approve it in Approvals.",
                 "As the officer open Remittances."],
-         expect=["The allocation shows schedule total 180,000.00, administration fee 2,700.00 (1.5%, paid by members) and 177,300.00 credited to members.",
+         expect=["The allocation shows schedule total 180,000.00, fees from the employer 36,000.00 (Kapiri GLA 14,400.00, Kapiri brokerage 3,600.00, "
+                 "Kapiri admin 18,000.00), no fees from members, 216,000.00 taken from the receipt and 180,000.00 credited to members.",
                  "The officer sees Done — members credited for October 2026."]),
     dict(id="1.12", title="The books agree", login="auditor@",
          steps=["Open Funds → UMB01 → Ledger. Compare with the ledger table in test 2.10."],
-         expect=["The three accounts have moved by exactly +180,000.00, +177,300.00 and +2,700.00. Debits equal credits, and member credits equal the members' balances."]),
+         expect=["The accounts have moved by exactly +216,000.00 (bank), +180,000.00 (member credits), +14,400.00 (2400 GLA to the insurer), "
+                 "+3,600.00 (2420 brokerage) and +18,000.00 (2500 administration). Debits equal credits, and member credits equal the members' balances."]),
     dict(id="1.13", title="Officer prints the employer's statements", login=OFFICER,
          steps=["Statements → Download invoice for October 2026.",
                 "Download statement from October 2026 to October 2026.",
                 "Download arrears statement."],
-         expect=["Invoice: MWK 180,000.00 due by 14/11/2026, payment reference KAPIR01-202610, with each member's salary and contributions.",
-                 "Statement of contributions: credited to members 177,300.00; per member as in the known answers table. A note under the table says this is after MWK 2,700.00 of fees.",
-                 "Arrears: MWK 0.00 overdue, and November 2026 not due yet (180,000.00 by 14/12/2026)."]),
+         expect=["Invoice: MWK 216,000.00 due by 14/11/2026, payment reference KAPIR01-202610, with each member's salary and contributions, and the fees "
+                 "Kapiri GLA 1.2%, Kapiri brokerage 0.3% and Kapiri admin 1.5% of salary (14,400.00, 3,600.00, 18,000.00).",
+                 "Statement of contributions: credited to members 180,000.00; per member as in the known answers table, with no fees taken from members.",
+                 "Arrears: MWK 0.00 overdue, and November 2026 not due yet (180,000.00 by 14/12/2026). Arrears count contributions only."]),
     dict(id="1.14", title="Staff print the member statements", login="members@",
          steps=["Enquiries → fund UMB01 → Chifundo Phiri. Check Main information. Choose Benefit statement.",
                 "Open the Statement tab and choose Print (PDF).",
                 "Enquiries → Bulk statements: fund UMB01, employer Kapiri Grain Millers, as at today. Print statements (PDF)."],
-         expect=["Benefit statement: employee account 24,625.00, employer account 49,250.00, total MWK 73,875.00, contributions up to October 2026. Bonus lines are 0.00.",
-                 "Client statement: two credits, each showing the amount less fees (MWK 25,000.00 less fees MWK 375.00), current balance 73,875.00. The reference KAPIR01-202610 is on one line.",
+         expect=["Benefit statement: employee account 25,000.00, employer account 50,000.00, total MWK 75,000.00, contributions up to October 2026. Bonus lines are 0.00.",
+                 "Client statement: two credits, 25,000.00 and 50,000.00, with no fees taken, current balance 75,000.00. The reference KAPIR01-202610 is on one line.",
                  "Bulk statements: 3 pages, one per member, with totals from the known answers table."]),
     dict(id="1.15", title="Others can't see this employer", login="po2@",
          steps=["As the officer, copy the address of the Kapiri Statements page. Sign in as po2@ and paste it."],
@@ -347,7 +375,7 @@ def build(path):
                                 ("Upload documents", "docs/uat/sample-files in the project folder")], [5.0, 12.0], shade_first_col=True)
     for text in ("Password for every sample login: Pensionz2026. Sample logins end in @pensionz.dev.",
                  "Use two windows, one normal and one private, because most changes need a second person to approve them.",
-                 "Principal officers and members get a 6-digit code at every sign-in and before sending a schedule, a payment notice or a bank change. Open the newest Mailpit email to that address. A code works once, for 10 minutes.",
+                 "Principal officers and members get a 6-digit code at every sign-in and before sending contributions, a payment notice or a bank change. Open the newest Mailpit email to that address. A code works once, for 10 minutes.",
                  "One login can ask for 5 codes in 15 minutes. If you see You have asked for too many codes, wait 15 minutes. That is the security limit working, not a defect.",
                  "A test passes only if every \"Pass if\" point is true. If something fails, note it in the Remarks box and carry on if you can.",
                  "The scenarios are independent and can be run in any order. Test 1.12 uses the ledger table in test 2.10. Scenario 3 runs once: it changes Thoko's contact details, bank account and nomination, but no figures in this guide."):
@@ -372,11 +400,14 @@ def build(path):
     D.box("User story", "As a principal officer, I want to be invited, add my employer to a fund, complete our KYC and send our contributions, and as the pension "
                         "administrator I want to authorise and confirm each step, so that members are credited and both of us can print correct statements.")
     D.p("Test data", bold=True, after=2, keep=True)
-    D.p("The employer joins the existing fund UMB01, whose only fee for this employer is the 1.5% administration fee paid by members. Funds themselves are set up by staff, so the officer "
-        "chooses from the funds they were invited to. Members are added at test 1.7, because a schedule needs members.", keep=True)
+    D.p("The employer joins the existing fund UMB01. At test 1.8 scheme setup gives Kapiri its own charges, each a % of monthly salary and paid by the "
+        "employer on top of the contributions: GLA 1.2% (to the insurer), brokerage 0.3% (to the broker) and admin 1.5% (to the administrator). Kapiri's admin "
+        "replaces the fund's 1.5% member-paid administration fee, so members are credited their full contributions. Funds themselves are set up by staff, so "
+        "the officer chooses from the funds they were invited to. Members are added at test 1.7, because a schedule needs members.", keep=True)
     D.table(["Member", "Details", "National ID", "Emp. no.", "Salary", "Email"], MEMBERS, [2.7, 2.5, 2.2, 1.3, 1.6, 6.7], font_size=8)
     D.p("Known answers for October 2026", bold=True, after=2, keep=True)
-    D.table(["Member", "Paid: employee / employer", "Fee: employee / employer", "Credited: employee", "Credited: employer", "Credited: total"], ANSWERS, [3.0, 3.6, 3.0, 2.5, 2.5, 2.4], font_size=8.5)
+    D.table(["Member", "EE / ER", "GLA / brokerage / admin", "Employer pays", "Credited: employee", "Credited: employer", "Credited: total"], ANSWERS,
+            [2.6, 2.9, 3.6, 2.0, 2.0, 2.0, 1.9], font_size=8)
     tests(D, SCENARIO_1)
 
     D.page_break()

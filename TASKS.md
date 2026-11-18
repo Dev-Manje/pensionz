@@ -518,7 +518,7 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
       **without a checker**; a possible duplicate (same ID, or same name and date of birth) is refused, not warned.
       Staff additions, salary changes and exit notices stay maker-checker. "All the documentation regarding members is
       handled by the PO; only the contributions/remittance need to be checked."
-- [ ] **Remittance redesign (decided 2026-11-08, user, main journey 1.8/1.9)** — build before tests 1.8 onwards:
+- [x] **Remittance redesign (decided 2026-11-08, user, main journey 1.8/1.9)** — done 2026-11-18 (see slices below and `docs/design/implementation-status.md`); re-tested by the user in the new 1.8–1.11:
       - One submission in 3 steps: **schedule** (spreadsheet or on screen) → **payment** details + proof of payment →
         **new members' documents** (one combined file is fine); one code, one submission, one acknowledgement. A separate
         "payment only" notice stays for odd cases (one payment for several months, a late part-payment).
@@ -531,6 +531,18 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
       - Checked by the **contributions team** (officer confirms against bank, checker approves), as in 1.10/1.11.
       - Allocation: only EE, ER and AVC credited to members; **GLA → premium owed to the insurer, brokerage → owed to
         the broker, admin → administrator's fee income**.
+      - Decided 2026-11-18 (user): GLA, brokerage and admin are paid by the **employer on top** (Total = EE + ER + AVC +
+        GLA + Brokerage + Admin; members get the full EE/ER/AVC). New members' documents are **required** when the
+        schedule has NEW members (no NEW members → no step 3).
+      - Slices (2026-11-18), all [x]: (1) charges config — fee basis "% of monthly salary", fee type brokerage, GL 2420
+        Brokerage Payable; (2) schedule lines GLA/brokerage/admin + Status (NEW/AMEND/ACTIVE), prefilled and checked;
+        allocation posts them to 2400/2420/2500; (3) spreadsheet in the sample layout with a rates row; (4)
+        `remittance_submission` (normal / arrears over several months) → schedule(s) + payment + proof + documents, one
+        code, one acknowledgement; staff see it on the receipt; (5) officer 3-step screen; (6) UAT guide 1.8–1.14 and S07
+        rewritten, guide and trackers rebuilt. Verified: pytest 365 + 77 rerun (13 new: test_schedule_charges,
+        test_submissions), vitest 43, tsc clean, UAT DB migrated (b7e3c1d94a52), screens checked live as po2@ at 1440/390.
+- [ ] Arrears for employer charges: arrears count contributions only; unpaid GLA / brokerage / admin aren't tracked as
+      arrears or interest yet (found 2026-11-18).
 - [ ] UAT session(s) run with the user; every scenario marked pass / fail / not tested.
 - [ ] Fix UAT defects (each fix verified with `pz-verify` and re-tested in its scenario).
 - [ ] **UAT sign-off from the user** — only then start Phase 8.
