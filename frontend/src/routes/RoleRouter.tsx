@@ -11,6 +11,7 @@ import List from "@mui/material/List";
 import ListItemButton from "@mui/material/ListItemButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
+import Badge from "@mui/material/Badge";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import Stack from "@mui/material/Stack";
@@ -39,6 +40,7 @@ import { AccountMenu } from "../components/AccountMenu";
 import { ChangePasswordPage } from "./account/ChangePasswordPage";
 import { NotificationsPage } from "./notifications/NotificationsPage";
 import { StaffHome } from "./staff/StaffHome";
+import { useMyTasks } from "../queries/tasks";
 import { ApprovalsPage } from "./staff/approvals/ApprovalsPage";
 import { UsersPage } from "./staff/admin/UsersPage";
 import { AuditPage } from "./staff/admin/AuditPage";
@@ -124,9 +126,14 @@ function NavList({
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
+  // The landing page carries "Your tasks": its menu item shows how many are waiting to be done.
+  const tasks = useMyTasks();
+  const todo = (tasks.data ?? []).filter((t) => t.state === "action").length;
+  const landing = new Set(["home", "po", "member"]);
   return (
     <List component="nav" id={id} aria-label="Main menu" sx={{ p: 1 }}>
       {sections.map((s) => {
+        const count = landing.has(s.path) ? todo : 0;
         const button = (
           <ListItemButton
             key={s.path}
@@ -135,11 +142,14 @@ function NavList({
             onClick={onNavigate}
             selected={activePath === s.path}
             aria-current={activePath === s.path ? "page" : undefined}
-            aria-label={collapsed ? s.label : undefined}
+            aria-label={collapsed ? `${s.label}${count ? `, ${count} tasks to do` : ""}` : undefined}
             sx={{ borderRadius: 1, mb: 0.25, minHeight: 44, justifyContent: collapsed ? "center" : "flex-start", px: collapsed ? 1.5 : 2 }}
           >
-            <ListItemIcon sx={{ minWidth: 0, mr: collapsed ? 0 : 1.5, justifyContent: "center", color: "inherit" }}>{s.icon}</ListItemIcon>
+            <ListItemIcon sx={{ minWidth: 0, mr: collapsed ? 0 : 1.5, justifyContent: "center", color: "inherit" }}>
+              <Badge badgeContent={collapsed ? count : 0} color="warning" max={99}>{s.icon}</Badge>
+            </ListItemIcon>
             {!collapsed && <ListItemText slotProps={{ primary: { sx: { fontSize: "0.875rem", fontWeight: 500 } } }} primary={s.label} />}
+            {!collapsed && count > 0 && <Chip size="small" color="warning" label={count} aria-label={`${count} tasks to do`} />}
           </ListItemButton>
         );
         return collapsed ? (

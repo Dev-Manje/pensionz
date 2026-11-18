@@ -7,6 +7,7 @@ import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { TaskList } from "../../components/TaskList";
 import { useAuth } from "../../auth/AuthContext";
 import { BRAND } from "../../brand";
 import { LoadingState } from "../../components/LoadingState";
@@ -261,6 +262,7 @@ export function PoHome() {
   return (
     <Stack spacing={2}>
       <Typography variant="h1">Hello, {firstName}</Typography>
+      <TaskList />
       {dashboard.isLoading && <LoadingState />}
       {dashboard.error && (
         <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => dashboard.refetch()}>Try again</Button>}>

@@ -7,6 +7,7 @@ import Skeleton from "@mui/material/Skeleton";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useAuth } from "../../auth/AuthContext";
+import { TaskList } from "../../components/TaskList";
 import { useApprovals } from "../../queries/approvals";
 import { useUnreadCount } from "../../queries/notifications";
 
@@ -50,6 +51,7 @@ export function StaffHome() {
         </Typography>
         <Typography color="text.secondary">Here is what is waiting for you today.</Typography>
       </div>
+      <TaskList />
       {approvals.error && <Alert severity="error">{approvals.error.message}</Alert>}
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, sm: 6, md: 4 }}>

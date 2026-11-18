@@ -45,11 +45,16 @@ def to_out(db: Session, request: ApprovalRequest, viewer: User) -> ApprovalOut:
 
 @router.get("", response_model=list[ApprovalOut])
 def list_approvals(
-    status_filter: ApprovalStatus | None = ApprovalStatus.pending,
+    status_filter: str | None = ApprovalStatus.pending.value,
     db: Session = Depends(get_db),
     user: User = Depends(require_staff),
 ) -> list[ApprovalOut]:
-    rows = db.execute(approvals.visible_query(db, user, status_filter).limit(500)).scalars()
+    """`status_filter` empty (the "All" tab sends `status_filter=`) means every status (UAT-019)."""
+    try:
+        wanted = ApprovalStatus(status_filter) if status_filter else None
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown status “{status_filter}”")
+    rows = db.execute(approvals.visible_query(db, user, wanted).limit(500)).scalars()
     return [to_out(db, r, user) for r in rows]
 
 

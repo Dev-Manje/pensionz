@@ -17,6 +17,7 @@ import TablePagination from "@mui/material/TablePagination";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
+import { TaskList } from "../../components/TaskList";
 import { useAuth } from "../../auth/AuthContext";
 import { BRAND } from "../../brand";
 import { DetailField, DetailSection } from "../../components/DetailSection";
@@ -469,6 +470,7 @@ function MemberLanding() {
   return (
     <Stack spacing={2}>
       <Typography variant="h1">Hello, {firstName}</Typography>
+      <TaskList />
       {rows.length === 0 ? (
         <Paper sx={{ p: { xs: 2.5, sm: 3 } }}>
           <Typography color="text.secondary">
