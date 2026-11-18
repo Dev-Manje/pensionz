@@ -178,13 +178,29 @@ def submit_notice(db: Session, user: User, scheme: Scheme, *, amount: Decimal, p
     return receipt
 
 
-def propose_confirmation(db: Session, user: User, receipt: ContributionReceipt, values: ConfirmValues) -> ApprovalRequest:
-    """Staff found the notified money on the statement."""
+def matches_notice(receipt: ContributionReceipt, values: ConfirmValues) -> bool:
+    """The money on the statement is exactly what the employer said it paid (and for the same employer)."""
+    return (receipt.notified_amount is not None and ledger.money(values.amount) == receipt.notified_amount
+            and receipt.scheme_id is not None and values.scheme_id == receipt.scheme_id)
+
+
+def propose_confirmation(db: Session, user: User, receipt: ContributionReceipt, values: ConfirmValues) -> ApprovalRequest | None:
+    """Staff found the notified money on the statement. When it matches the notice, the officer's entry is the
+    confirmation: the receipt is issued and posted at once (decided 2026-11-18, UAT). A different amount still goes to a
+    contributions checker. Returns the approval request, or None when confirmed at once."""
     if receipt.status != ReceiptStatus.notified:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only a payment notice waiting for confirmation can be confirmed")
     fund = db.get(Fund, receipt.fund_id)
     if values.scheme_id is None:
         values.scheme_id = receipt.scheme_id
+    if matches_notice(receipt, values):
+        _check_amount(values.amount)
+        _bank_account(db, fund, values.bank_account_id)
+        receipt.captured_by_user_id = user.id
+        _confirm(db, receipt, fund, _summary(db, fund, receipt, values)[1]["_values"], user)
+        db.commit()
+        db.refresh(receipt)
+        return None
     request = _submit_confirmation(db, user, fund, receipt, values)
     db.commit()
     db.refresh(request)
@@ -256,8 +272,12 @@ def _apply_confirm(db: Session, request: ApprovalRequest, checker: User) -> None
     receipt = db.execute(select(ContributionReceipt).where(ContributionReceipt.id == uuid.UUID(request.entity_id)).with_for_update()).scalar_one()
     if receipt.status != ReceiptStatus.pending_approval:
         raise HTTPException(status.HTTP_409_CONFLICT, "This receipt is no longer waiting for approval")
-    fund = db.get(Fund, receipt.fund_id)
-    v = request.payload["_values"]
+    _confirm(db, receipt, db.get(Fund, receipt.fund_id), request.payload["_values"], checker)
+
+
+def _confirm(db: Session, receipt: ContributionReceipt, fund: Fund, v: dict, confirmer: User) -> None:
+    """Issues the receipt number and posts Dr bank / Cr unallocated. `confirmer`: the checker, or the officer
+    whose entry matched the notice."""
     amount, value_date = Decimal(v["amount"]), date.fromisoformat(v["value_date"])
     scheme = _scheme(db, fund, uuid.UUID(v["scheme_id"]) if v["scheme_id"] else None, required=False)
     _bank_account(db, fund, uuid.UUID(v["bank_account_id"]))
@@ -271,11 +291,11 @@ def _apply_confirm(db: Session, request: ApprovalRequest, checker: User) -> None
         db, fund.id, entity_type="contribution_receipt", entity_id=receipt.id, entry_date=posting_date(db, fund.id, value_date),
         description=f"Receipt {receipt.receipt_number} — {who}",
         lines=[ledger.dr(BANK, amount, scheme_id=receipt.scheme_id), ledger.cr(ledger.UNALLOCATED, amount, scheme_id=receipt.scheme_id)],
-        user=checker,
+        user=confirmer,
     )
     receipt.journal_entry_id = entry.id
-    receipt.status, receipt.confirmed_by_user_id, receipt.confirmed_at = ReceiptStatus.confirmed, checker.id, utcnow()
-    audit.record(db, checker.id, "contribution_receipt", receipt.id, "confirmed",
+    receipt.status, receipt.confirmed_by_user_id, receipt.confirmed_at = ReceiptStatus.confirmed, confirmer.id, utcnow()
+    audit.record(db, confirmer.id, "contribution_receipt", receipt.id, "confirmed",
                  after={"receipt_number": receipt.receipt_number, "amount": amount, "journal": ledger.entry_ref(entry)}, fund_id=fund.id)
     if scheme is not None:
         _notify_officers(db, scheme, receipt)

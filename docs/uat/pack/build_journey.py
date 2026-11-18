@@ -152,15 +152,15 @@ SCENARIO_1 = [
                  "After sending: one acknowledgement, Acknowledgement of payment notice with a notice number (UMB01-N…), saying it is not a receipt, "
                  "MWK 216,000.00, reference KGM-OCT, and under Sent with this notice: KAPIR01-202610, Oct 2026, 3 members, 180,000.00 + 36,000.00 = "
                  "216,000.00, the proof of payment and the documents file. Remittances shows October 2026 as being processed."]),
-    dict(id="1.10", title="Pension administrator confirms the money", login="contributions@, then contributions.checker@",
+    dict(id="1.10", title="Pension administrator confirms the money", login="contributions@",
          steps=["As contributions@ open Contributions → fund UMB01 → Money received → the Kapiri notice. Look at Sent with this notice. "
                 "View the proof of payment and the new members' documents.",
-                "Confirm against bank: amount 216,000.00, value date today, the collections account, bank reference FT-KGM-OCT. Send for confirmation.",
-                "As contributions.checker@ approve it in Approvals.",
+                "Confirm against bank: amount 216,000.00, value date today, the collections account, bank reference FT-KGM-OCT. Look at the button, then Confirm.",
                 "As the officer open the payment and choose Download receipt (PDF)."],
          expect=["Sent with this notice shows schedule KAPIR01-202610 and due MWK 216,000.00 (contributions 180,000.00 + GLA, brokerage, admin "
                  "36,000.00); both files open.",
-                 "Nothing is confirmed until the checker approves.",
+                 "Home shows the notice under Your tasks with a Confirm button. Because the amount matches the notice, the button says Confirm and saving "
+                 "confirms it at once: no checker, receipt number issued, the officer told. (A different amount would say Send to a checker.)",
                  "The PDF is an Official receipt with a receipt number (UMB01-R…) different from the notice number. It shows MWK 216,000.00, "
                  "Two hundred and sixteen thousand kwacha only, and bank reference FT-KGM-OCT."]),
     dict(id="1.11", title="Pension administrator credits the members", login="contributions@, then contributions.checker@",

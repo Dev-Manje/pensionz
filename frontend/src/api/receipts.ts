@@ -118,8 +118,9 @@ export function captureReceipt(fundId: string, body: ReceiptCaptureInput) {
   return apiFetch<Approval>(`/funds/${fundId}/receipts`, { method: "POST", body: JSON.stringify(body) });
 }
 
+// Matching the notice confirms at once (status "confirmed"); a different amount goes to a checker ("pending_approval").
 export function confirmReceipt(id: string, body: ReceiptConfirmInput) {
-  return apiFetch<Approval>(`/receipts/${id}/confirm`, { method: "POST", body: JSON.stringify(body) });
+  return apiFetch<Receipt>(`/receipts/${id}/confirm`, { method: "POST", body: JSON.stringify(body) });
 }
 
 export function declineReceipt(id: string, reason: string) {

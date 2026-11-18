@@ -117,15 +117,18 @@ def get_one(receipt_id: uuid.UUID, db: Session = Depends(get_db), user: User = D
     return receipt_out(db, get_receipt(db, user, receipt_id), user)
 
 
-@router.post("/receipts/{receipt_id}/confirm", response_model=ApprovalOut, status_code=status.HTTP_202_ACCEPTED)
-def confirm(receipt_id: uuid.UUID, payload: ReceiptConfirmIn, db: Session = Depends(get_db), user: User = Depends(maker)) -> ApprovalOut:
-    """Confirms a payment notice against the bank statement; a contributions checker approves."""
+@router.post("/receipts/{receipt_id}/confirm", response_model=ReceiptOut)
+def confirm(receipt_id: uuid.UUID, payload: ReceiptConfirmIn, db: Session = Depends(get_db), user: User = Depends(maker)) -> ReceiptOut:
+    """Confirms a payment notice against the bank statement. Matching the notice confirms it at once (status
+    confirmed, receipt number issued); a different amount goes to a contributions checker (status pending_approval)."""
     receipt = get_receipt(db, user, receipt_id)
     values = service.ConfirmValues(amount=payload.amount, value_date=payload.value_date, bank_account_id=payload.bank_account_id,
                                    bank_reference=payload.bank_reference, scheme_id=None,
                                    contribution_month=payload.contribution_month.replace(day=1) if payload.contribution_month else None,
                                    notes=payload.notes)
-    return to_out(db, service.propose_confirmation(db, user, receipt, values), user)
+    service.propose_confirmation(db, user, receipt, values)
+    db.refresh(receipt)
+    return receipt_out(db, receipt, user)
 
 
 @router.post("/receipts/{receipt_id}/decline", response_model=ReceiptOut)

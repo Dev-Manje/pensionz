@@ -95,8 +95,9 @@ def test_notice_then_confirmation_with_actual_amount(client, db, officer, checke
     assert staff["can_confirm"] is True
     r = client.post(f"/api/v1/receipts/{notice.id}/confirm", headers=auth_headers(officer),
                     json={"value_date": TODAY.isoformat(), "amount": "99500.00", "bank_account_id": str(account.id), "bank_reference": "FT1"})
-    assert r.status_code == 202, r.text
-    assert approve(client, checker, r.json()["id"]).status_code == 200
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "pending_approval"  # differs from the notice → a checker confirms it
+    assert approve(client, checker, r.json()["approval_request_id"]).status_code == 200
     db.refresh(notice)
     assert notice.status == ReceiptStatus.confirmed and notice.amount == D("99500.00") and notice.notified_amount == D("100000.00")
     assert notice.scheme_id == scheme.id
@@ -107,8 +108,8 @@ def test_rejected_confirmation_returns_notice_to_waiting(client, db, officer, ch
     notice = receipts.submit_notice(db, po, scheme, amount=D("5000"), payment_date=TODAY, payment_method=PaymentMethod.cheque,
                                     payer_reference=None, contribution_month=None, notes=None)
     r = client.post(f"/api/v1/receipts/{notice.id}/confirm", headers=auth_headers(officer),
-                    json={"value_date": TODAY.isoformat(), "amount": "5000", "bank_account_id": str(account.id)})
-    rej = client.post(f"/api/v1/approvals/{r.json()['id']}/reject", headers=auth_headers(checker), json={"comment": "Cheque not cleared"})
+                    json={"value_date": TODAY.isoformat(), "amount": "4000", "bank_account_id": str(account.id)})
+    rej = client.post(f"/api/v1/approvals/{r.json()['approval_request_id']}/reject", headers=auth_headers(checker), json={"comment": "Cheque not cleared"})
     assert rej.status_code == 200, rej.text
     db.refresh(notice)
     assert notice.status == ReceiptStatus.notified and notice.amount is None and notice.value_date is None
@@ -202,7 +203,7 @@ def test_receipt_documents(client, db, officer, checker, po, setup):
     assert ack.status_code == 200 and ack.content.startswith(b"%PDF")
     r = client.post(f"/api/v1/receipts/{notice.id}/confirm", headers=h,
                     json={"value_date": TODAY.isoformat(), "amount": "742300", "bank_account_id": str(account.id)})
-    approve(client, checker, r.json()["id"])
+    assert r.json()["status"] == "confirmed"  # matches the notice: confirmed at once
     assert client.get(f"/api/v1/receipts/{notice.id}", headers=h).json()["document_kind"] == "receipt"
     official = client.get(f"/api/v1/receipts/{notice.id}/document", headers=h)
     assert official.status_code == 200 and f"{fund.code}-R000001.pdf" in official.headers["content-disposition"]
@@ -216,3 +217,25 @@ def test_amount_in_words():
     assert amount_in_words(D("1250000.50")) == "One million two hundred and fifty thousand kwacha and fifty tambala"
     assert amount_in_words(D("1001")) == "One thousand and one kwacha only"
     assert amount_in_words(D("284006.25")) == "Two hundred and eighty-four thousand and six kwacha and twenty-five tambala"
+
+
+
+def test_matching_notice_is_confirmed_at_once_by_the_officer(client, db, officer, checker, po, setup):
+    """UAT 2026-11-18: the officer's entry is the confirmation when the amount matches the notice — receipt number,
+    ledger posting and the employer's notification at once, no checker; the audit trail names the officer."""
+    from app.models.approval import ApprovalRequest
+    from app.models.audit import AuditEvent
+
+    fund, scheme, account = setup
+    notice = receipts.submit_notice(db, po, scheme, amount=D("216000"), payment_date=TODAY, payment_method=PaymentMethod.eft,
+                                    payer_reference="KGM-OCT", contribution_month=TODAY, notes=None)
+    r = client.post(f"/api/v1/receipts/{notice.id}/confirm", headers=auth_headers(officer),
+                    json={"value_date": TODAY.isoformat(), "amount": "216,000.00".replace(",", ""), "bank_account_id": str(account.id),
+                          "bank_reference": "FT-KGM-OCT"})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["status"] == "confirmed" and out["receipt_number"] == f"{fund.code}-R000001" and out["confirmed_by"] == officer.full_name
+    assert db.query(ApprovalRequest).filter_by(entity_id=str(notice.id)).count() == 0
+    assert ledger.gl_balance(db, fund.id, "1000") == D("216000.00")
+    assert db.query(AuditEvent).filter_by(entity_id=str(notice.id), action="confirmed").one().actor_user_id == officer.id
+    assert db.execute(select(UserNotification).where(UserNotification.user_id == po.id, UserNotification.event == "receipt.confirmed")).first()

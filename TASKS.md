@@ -52,7 +52,7 @@ Answered:
 - [x] **Receipts & allocation rules** — 2026-11-02 (user): receipts are two-stage — the principal officer's payment
       notice gets an acknowledgement "received, pending confirmation"; the official receipt is issued only after staff
       confirm the money in the bank and a checker approves (posts Dr 1000 / Cr 2100 — cash to suspense, no receivable
-      billing). Schedule ≠ money received → **hold until resolved** (allocate only when they agree). %-of-contribution
+      billing). Schedule ≠ money received → **hold until resolved** (allocate only when they agree). **Changed 2026-11-18 (user, UAT):** when the amount received equals the notice, the officer's entry confirms it at once (receipt issued, no checker); a different amount, a staff capture or unidentified money still needs a contributions checker; allocation keeps its checker. %-of-contribution
       fees follow the rule's **payer** (member → deducted from the member; employer → on top, to 2500/2400; fund → fee run).
 - [x] **Portal access & one-time codes** — 2026-11-02 (user): sign-in codes go by **email now, SMS later** (when a gateway
       is chosen); portal users (no staff role) enter a code at **every sign-in**; principal officers are **invited from the

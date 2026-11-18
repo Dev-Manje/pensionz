@@ -142,12 +142,14 @@ export function ConfirmNoticeDialog({ receipt, onClose }: { receipt: Receipt; on
   async function save() {
     setError(null);
     try {
-      await action.mutateAsync({
+      const out = (await action.mutateAsync({
         action: "confirm",
         body: { value_date: v.valueDate, amount: v.amount.replace(/,/g, ""), bank_account_id: v.account, bank_reference: v.bankReference || undefined,
                 contribution_month: monthIso(v.month), notes: v.notes || undefined },
-      });
-      feedback.success("Sent to a contributions checker to confirm.");
+      })) as Receipt;
+      feedback.success(out.status === "confirmed"
+        ? `Confirmed — receipt ${out.receipt_number} issued and ${receipt.employer ?? "the employer"} told.`
+        : "The amount differs from the notice, so a contributions checker confirms it.");
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't confirm the notice.");
@@ -166,7 +168,11 @@ export function ConfirmNoticeDialog({ receipt, onClose }: { receipt: Receipt; on
             <TextField required label="Amount received (MWK)" value={v.amount} onChange={set("amount")} inputMode="decimal" fullWidth />
             <TextField required type="date" label="Value date" value={v.valueDate} onChange={set("valueDate")} slotProps={{ inputLabel: { shrink: true } }} fullWidth />
           </Stack>
-          {differs && <Alert severity="warning">This differs from the amount on the notice. The difference stays with the employer to sort out.</Alert>}
+          {differs ? (
+            <Alert severity="warning">This differs from the amount on the notice, so a contributions checker confirms it. The difference stays with the employer to sort out.</Alert>
+          ) : (
+            <Alert severity="info">When the amount matches the notice, saving confirms the money and issues the official receipt straight away.</Alert>
+          )}
           <BankAccountField fundId={receipt.fund_id} value={v.account} onChange={(account) => setV({ ...v, account })} />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField label="Bank reference" value={v.bankReference} onChange={set("bankReference")} fullWidth />
@@ -179,7 +185,7 @@ export function ConfirmNoticeDialog({ receipt, onClose }: { receipt: Receipt; on
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" onClick={save} disabled={!v.amount || !v.account || !v.valueDate || action.isPending}>
-          {action.isPending ? "Sending…" : "Send for confirmation"}
+          {action.isPending ? "Saving…" : differs ? "Send to a checker" : "Confirm"}
         </Button>
       </DialogActions>
     </Dialog>

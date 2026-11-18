@@ -144,7 +144,8 @@ def _pay_month(db, scheme: Scheme, fund: Fund, month: date, officer, staff, chec
     request = receipts.propose_confirmation(db, staff, notice, ConfirmValues(
         amount=needed, value_date=min(paid_on + timedelta(days=1), today), bank_account_id=account.id, bank_reference=f"FT{month:%y%m}{scheme.code}",
         scheme_id=scheme.id, contribution_month=month, notes=None))
-    approvals.approve(db, request.id, checker)
+    if request is not None:  # a matching notice is confirmed at once (UAT 2026-11-18)
+        approvals.approve(db, request.id, checker)
     db.refresh(schedule)
     approvals.approve(db, allocations.propose(db, staff, schedule, None).id, checker)
 

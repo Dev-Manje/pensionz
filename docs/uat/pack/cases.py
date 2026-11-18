@@ -262,11 +262,12 @@ SCENARIOS = [
                  steps=["Remittances → Send contributions → Arrears. Tick [H3] (it already has a schedule) and one earlier month. Start."],
                  expect=["Refused, naming the month that already has a schedule; no submission or draft schedule is left behind.",
                          "The option Normal offers one month; Arrears offers only months before the one due now."]),
-            dict(id="S07-03", title="Staff confirm the payment against the bank", login="contributions@ then contributions.checker@", priority="Critical", refs="FR-CON-004",
-                 steps=["Contributions → Money received → the Kapiri notice. Look at Sent with this notice and view the proof → Confirm against bank (amount, value date, "
-                        "bank reference). Send for approval.",
-                        "contributions.checker@ approves. The officer opens the payment."],
+            dict(id="S07-03", title="Staff confirm the payment against the bank", login="contributions@", priority="Critical", refs="FR-CON-004",
+                 steps=["Home → Your tasks → Confirm on the Kapiri notice. Look at Sent with this notice and view the proof → Confirm against bank (amount as on "
+                        "the notice, value date, bank reference). Before saving, change the amount by 1.00 and look at the button; put it back → Confirm.",
+                        "The officer opens the payment."],
                  expect=["The notice shows the [R] schedule sent with it and the amount due.",
+                         "With a different amount the button says Send to a checker; with the notice's amount it says Confirm, and saving confirms at once (no checker).",
                          "The officer can now Download receipt (PDF) with the receipt number; the acknowledgement and receipt numbers differ."]),
             dict(id="S07-04", title="Allocate [R]", login="contributions@ then contributions.checker@", priority="Critical", refs="FR-CON-005",
                  steps=["Allocate the [R] schedule and approve as in S06-03."],
