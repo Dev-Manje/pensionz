@@ -21,9 +21,9 @@ def describe_lists(_: User = Depends(require_staff)) -> list[dict]:
     return system_lists.describe()
 
 
-# Lists the KYC forms use, readable by portal users filling one in.
+# Lists the KYC and member forms use, readable by portal users filling one in.
 PORTAL_LISTS = {"countries", "districts", "traditional_authorities", "villages", "id_types", "kyc_products", "permit_types",
-                "relationships", "salutations"}
+                "relationships", "salutations", "banks", "bank_branches"}
 
 
 @router.get("/{name}")

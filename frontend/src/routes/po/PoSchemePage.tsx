@@ -1,4 +1,4 @@
-import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import { Navigate, Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Breadcrumbs from "@mui/material/Breadcrumbs";
 import Link from "@mui/material/Link";
@@ -44,7 +44,9 @@ export function PoSchemePage() {
   if (schemes.error) return <Alert severity="error">{schemes.error.message}</Alert>;
   const all = schemes.data ?? [];
   const scheme = all.find((s) => s.id === schemeId);
-  if (!scheme) return <Alert severity="error">This employer isn't linked to your sign-in.</Alert>;
+  // Not one of this officer's employers — typically a page left open by a previous sign-in (UAT-017):
+  // go to their own employer (or the list of them) rather than a dead end.
+  if (!scheme) return <Navigate to={all.length === 1 ? schemePath(all[0].id, tab) : "/po"} replace />;
 
   return (
     <Stack spacing={2}>

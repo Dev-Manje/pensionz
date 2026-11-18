@@ -63,6 +63,7 @@ TRANSITIONS: dict[MemberStatus, frozenset[MemberStatus]] = {
     S.pensioner: frozenset({S.exited, S.deceased}),
     S.exited: frozenset(),
     S.deceased: frozenset(),
+    S.cancelled: frozenset(),
 }
 # What each status allows; later phases ask `allows(member.status, "contributions")`.
 ACTIVITIES: dict[str, frozenset[MemberStatus]] = {
@@ -74,7 +75,7 @@ ACTIVITIES: dict[str, frozenset[MemberStatus]] = {
 LEAVING = frozenset({S.deferred, S.pensioner, S.exited})
 
 STATUS_LABELS = {S.active: "Active", S.inactive: "Inactive", S.deferred: "Deferred (paid-up)", S.pensioner: "Pensioner",
-                 S.exited: "Exited", S.deceased: "Deceased"}
+                 S.exited: "Exited", S.deceased: "Deceased", S.cancelled: "Cancelled (added in error)"}
 
 
 def allows(member_status: MemberStatus, activity: str) -> bool:
@@ -129,7 +130,7 @@ def find_duplicates(db: Session, *, id_number: str | None, first_name: str | Non
     if not conditions:
         return []
     query = select(Member, Fund.code, Scheme.code).join(Fund, Fund.id == Member.fund_id).outerjoin(Scheme, Scheme.id == Member.scheme_id) \
-        .where(or_(*conditions)).order_by(Member.account_code).limit(20)
+        .where(or_(*conditions), Member.status != MemberStatus.cancelled).order_by(Member.account_code).limit(20)
     if exclude_id is not None:
         query = query.where(Member.id != exclude_id)
     out = []
@@ -289,7 +290,11 @@ def _check_employment(db: Session, fund: Fund, scheme_id, category_id, joined: d
         raise _bad(f"Category {category.code} is closed to new members")
     terms = config_resolver.category_terms(db, category.id, joined)
     if terms is None:
-        raise _bad(f"Category {category.code} has no terms in force on the join date")
+        first = config_resolver.first_category_terms_date(db, category.id)
+        if first is None:
+            raise _bad(f"Category {category.code} has no terms yet, so it can't take members")
+        raise _bad(f"The join date {joined:%d/%m/%Y} is before category {category.code} starts ({first:%d/%m/%Y}). "
+                   f"Use a join date on or after {first:%d/%m/%Y}")
     age = age_on(born, joined)
     if new and terms.min_entry_age is not None and age < terms.min_entry_age:
         raise _bad(f"The member is {age} on the join date; category {category.code} accepts members from age {terms.min_entry_age}")
@@ -347,7 +352,8 @@ def _check_details(db: Session, fund: Fund, d: dict, member: Member | None) -> N
     key = id_key(d.get("id_number"))
     if key:
         clash = db.execute(select(Member.account_code).where(
-            Member.fund_id == fund.id, Member.id_number_key == key, Member.id != (member.id if member else uuid.uuid4()))).first()
+            Member.fund_id == fund.id, Member.id_number_key == key, Member.status != MemberStatus.cancelled,
+            Member.id != (member.id if member else uuid.uuid4()))).first()
         if clash:
             raise HTTPException(status.HTTP_409_CONFLICT, f"Member {clash[0]} in this fund already has that ID number")
 

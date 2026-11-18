@@ -37,6 +37,9 @@ class MemberStatus(str, enum.Enum):
     # Benefit paid out or transferred; the record is kept.
     exited = "exited"
     deceased = "deceased"
+    # Added in error and cancelled before anything was posted; the record is kept for the audit trail
+    # but counts nowhere (lists, schedules, arrears, duplicate checks) — UAT 2026-11-18.
+    cancelled = "cancelled"
 
 
 class AssignmentReason(str, enum.Enum):

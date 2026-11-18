@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -22,7 +22,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LoadingState } from "../../components/LoadingState";
 import { StatusChip } from "../../components/StatusChip";
 import { useFeedback } from "../../components/feedback/FeedbackProvider";
-import { sendPaymentNotice, startPortalSchedule, type NoticeInput } from "../../api/po";
+import { sendPaymentNotice, startPortalSchedule, uploadPaymentProof, type NoticeInput } from "../../api/po";
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "../../api/receipts";
 import type { RemittanceMonth } from "../../api/types";
 import { poKeys, useRemittances } from "../../queries/po";
@@ -89,6 +89,9 @@ function StartScheduleDialog({ schemeId, onClose }: { schemeId: string; onClose:
   );
 }
 
+const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+const PROOF_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
 function NoticeDialog({ schemeId, onClose }: { schemeId: string; onClose: () => void }) {
   const fullScreen = useMediaQuery((t: Theme) => t.breakpoints.down("sm"));
   const navigate = useNavigate();
@@ -96,6 +99,10 @@ function NoticeDialog({ schemeId, onClose }: { schemeId: string; onClose: () => 
   const feedback = useFeedback();
   const [v, setV] = useState({ amount: "", payment_date: todayIso(), payment_method: "eft" as PaymentMethod, payer_reference: "", month: lastMonth(), notes: "" });
   const [confirming, setConfirming] = useState(false);
+  // Proof of payment can go with the notice (UAT-018); it can still be added later on the payment's page.
+  const [proof, setProof] = useState<File | null>(null);
+  const [proofError, setProofError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const amount = v.amount.replace(/,/g, "").trim();
   const valid = Number(amount) > 0 && !!v.payment_date && v.payment_date <= todayIso();
   const body: NoticeInput = {
@@ -103,10 +110,35 @@ function NoticeDialog({ schemeId, onClose }: { schemeId: string; onClose: () => 
     contribution_month: v.month || null, notes: v.notes.trim() || null,
   };
 
+  function pickProof(file: File | undefined) {
+    setProofError(null);
+    if (!file) return;
+    if (file.size > MAX_PROOF_BYTES) {
+      setProofError("The file is larger than 10 MB — attach a smaller scan or photo.");
+      return;
+    }
+    if (!PROOF_TYPES.includes(file.type)) {
+      setProofError("Attach a PDF or a photo (JPEG, PNG or WebP).");
+      return;
+    }
+    setProof(file);
+  }
+
   async function send(code: string) {
     const notice = await sendPaymentNotice(schemeId, body, code);
+    let attached = false;
+    if (proof) {
+      try {
+        await uploadPaymentProof(notice.id, proof);
+        attached = true;
+      } catch (e) {
+        feedback.error(`Notice ${notice.notice_number} sent, but the proof of payment couldn't be attached (${e instanceof Error ? e.message : "upload failed"}). Attach it again on this page.`);
+      }
+    }
     queryClient.invalidateQueries({ queryKey: ["po"] });
-    feedback.success(`Payment notice ${notice.notice_number} sent — received, pending confirmation.`);
+    if (!proof || attached) {
+      feedback.success(`Payment notice ${notice.notice_number} sent${attached ? " with the proof of payment" : ""} — received, pending confirmation.`);
+    }
     navigate(`/po/remittances/${notice.id}`);
   }
 
@@ -117,6 +149,7 @@ function NoticeDialog({ schemeId, onClose }: { schemeId: string; onClose: () => 
           {formatMoney(amount)} paid by {PAYMENT_METHOD_LABELS[v.payment_method]} on {formatDate(v.payment_date)}
           {v.month ? `, for ${formatPeriod(v.month)} contributions` : ""}.
         </Typography>
+        <Typography color="text.secondary">{proof ? `Proof of payment: ${proof.name}` : "No proof of payment attached — you can add it on the next page."}</Typography>
       </RemitCodeDialog>
     );
   }
@@ -154,7 +187,25 @@ function NoticeDialog({ schemeId, onClose }: { schemeId: string; onClose: () => 
             <MenuItem value="">Several months / not sure</MenuItem>
           </TextField>
           <TextField label="Note (optional)" value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} multiline minRows={2} />
-          <Typography variant="body2" color="text.secondary">You can attach the bank slip or transfer confirmation on the next page.</Typography>
+          <Box>
+            <Typography variant="subtitle2" component="h3">Proof of payment</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              The bank slip or transfer confirmation: a PDF or a photo, up to 10 MB. It helps us confirm the payment sooner.
+            </Typography>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
+              <Button variant="outlined" onClick={() => fileInput.current?.click()}>{proof ? "Choose another file" : "Attach file"}</Button>
+              {proof && (
+                <>
+                  <Typography sx={{ overflowWrap: "anywhere" }}>{proof.name}</Typography>
+                  <Button size="small" onClick={() => setProof(null)}>Remove</Button>
+                </>
+              )}
+              {!proof && <Typography variant="body2" color="text.secondary">Optional — you can also add it later.</Typography>}
+            </Stack>
+            <input ref={fileInput} type="file" hidden accept="application/pdf,image/jpeg,image/png,image/webp"
+              onChange={(e) => { pickProof(e.target.files?.[0]); e.target.value = ""; }} />
+            {proofError && <Alert severity="error" sx={{ mt: 1 }}>{proofError}</Alert>}
+          </Box>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>

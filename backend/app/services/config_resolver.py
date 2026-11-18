@@ -5,7 +5,7 @@ Category and member overrides are added here as those layers are built."""
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.category import BenefitCategoryTerms
@@ -30,6 +30,11 @@ def category_terms(db: Session, category_id, as_of: date) -> BenefitCategoryTerm
         select(BenefitCategoryTerms).where(BenefitCategoryTerms.category_id == category_id, BenefitCategoryTerms.effective_from <= as_of)
         .order_by(BenefitCategoryTerms.effective_from.desc()).limit(1)
     ).scalar_one_or_none()
+
+
+def first_category_terms_date(db: Session, category_id) -> date | None:
+    """When the category's earliest terms take effect (None if it has none)."""
+    return db.execute(select(func.min(BenefitCategoryTerms.effective_from)).where(BenefitCategoryTerms.category_id == category_id)).scalar()
 
 
 def tax_table(db: Session, kind: TaxTableKind, as_of: date) -> TaxTable | None:

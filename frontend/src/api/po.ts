@@ -2,7 +2,7 @@ import { apiFetch, downloadFile, openFile } from "./client";
 import type { Schedule, ScheduleLineInput } from "./schedules";
 import type { PaymentMethod } from "./receipts";
 import type {
-  KycApplication, MemberImport, NewMemberInput, Organisation, PaymentDetail, PoDashboard, PortalMember, PortalMemberDetail, PortalRequest, PortalScheme,
+  KycApplication, MemberCorrectionInput, MemberImport, NewMemberInput, Organisation, PaymentDetail, PoDashboard, PortalMember, PortalMemberDetail, PortalRequest, PortalScheme,
   RemittanceMonth,
 } from "./types";
 
@@ -105,6 +105,12 @@ export const requestSalaryChange = (memberId: string, body: { effective_from: st
   post<PortalRequest>(`/po/members/${memberId}/salary`, body);
 export const sendExitNotice = (memberId: string, body: { last_day: string; reason: string; note: string | null }) =>
   post<PortalRequest>(`/po/members/${memberId}/exit`, body);
+
+// Corrections and cancelling apply at once — no checker (UAT 2026-11-18); both are in the audit trail.
+export const correctPortalMember = (memberId: string, body: MemberCorrectionInput) =>
+  apiFetch<PortalMemberDetail>(`/po/members/${memberId}`, { method: "PUT", body: JSON.stringify(body) });
+export const cancelPortalMember = (memberId: string, note: string | null) =>
+  post<PortalMemberDetail>(`/po/members/${memberId}/cancel`, { note });
 
 export const listPortalRequests = (schemeId: string) => apiFetch<PortalRequest[]>(`/po/schemes/${schemeId}/requests`);
 export const getPortalRequest = (id: string) => apiFetch<PortalRequest>(`/po/requests/${id}`);

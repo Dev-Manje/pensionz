@@ -257,6 +257,42 @@ class PortalSalaryOut(BaseModel):
     pensionable_salary: Decimal
 
 
+class PortalMemberPersonOut(BaseModel):
+    """The member's details as the employer gave them. Codes for the form, labels for display;
+    the bank account number is masked (the officer can replace it, not read it)."""
+
+    salutation: str | None
+    first_name: str
+    other_names: str | None
+    last_name: str
+    maiden_name: str | None
+    gender: str
+    date_of_birth: date
+    nationality: str | None
+    nationality_label: str | None
+    id_type: str | None
+    id_type_label: str | None
+    id_number: str | None
+    employee_no: str | None
+    civil_status_current: str | None
+    date_joined_employer: date | None
+    mobile: str | None
+    telephone: str | None
+    email: str | None
+    physical_address: str | None
+    postal_address: str | None
+    bank_id: uuid.UUID | None
+    bank_label: str | None
+    bank_branch_id: uuid.UUID | None
+    bank_branch_label: str | None
+    bank_account_name: str | None
+    bank_account_number_masked: str | None
+    next_of_kin_name: str | None
+    next_of_kin_relationship: str | None
+    next_of_kin_relationship_label: str | None
+    next_of_kin_phone: str | None
+
+
 class PortalMemberDetailOut(PortalMemberOut):
     scheme_id: uuid.UUID
     scheme_name: str
@@ -264,6 +300,47 @@ class PortalMemberDetailOut(PortalMemberOut):
     requests: list[PortalRequestOut]
     can_change_salary: bool
     can_give_notice: bool
+    person: PortalMemberPersonOut
+    can_correct: bool
+    # Added in error: the officer can cancel the member while nothing has been posted for them.
+    can_cancel: bool
+    cannot_cancel_reason: str | None
+
+
+class MemberCorrectionIn(BaseModel):
+    """An officer's correction of a member's details: applied at once, recorded in the audit trail
+    (UAT 2026-11-18). The fund join date isn't here: a wrong one means cancelling the member
+    (added in error) and adding them again. `bank_account_number` left out keeps the current one."""
+
+    salutation: str | None = Field(None, max_length=20)
+    first_name: str = Field(min_length=1, max_length=80)
+    other_names: str | None = Field(None, max_length=120)
+    last_name: str = Field(min_length=1, max_length=80)
+    maiden_name: str | None = Field(None, max_length=80)
+    gender: str
+    date_of_birth: date
+    nationality: str | None = Field(None, min_length=2, max_length=2)
+    id_type: str | None = Field(None, max_length=20)
+    id_number: str | None = Field(None, max_length=40)
+    employee_no: str | None = Field(None, max_length=30)
+    civil_status_current: str | None = None
+    date_joined_employer: date | None = None
+    mobile: str | None = Field(None, max_length=40)
+    telephone: str | None = Field(None, max_length=40)
+    email: EmailStr | None = None
+    physical_address: str | None = Field(None, max_length=200)
+    postal_address: str | None = Field(None, max_length=200)
+    bank_id: uuid.UUID | None = None
+    bank_branch_id: uuid.UUID | None = None
+    bank_account_name: str | None = Field(None, max_length=200)
+    bank_account_number: str | None = Field(None, max_length=40)
+    next_of_kin_name: str | None = Field(None, max_length=200)
+    next_of_kin_relationship: str | None = Field(None, max_length=20)
+    next_of_kin_phone: str | None = Field(None, max_length=40)
+
+
+class MemberCancelIn(BaseModel):
+    note: str | None = Field(None, max_length=500)
 
 
 class PortalCategoryOut(BaseModel):

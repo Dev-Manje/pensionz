@@ -781,7 +781,7 @@ export interface Declaration {
 
 // ---- Members (FR-MEM)
 
-export type MemberStatus = "active" | "inactive" | "deferred" | "pensioner" | "exited" | "deceased";
+export type MemberStatus = "active" | "inactive" | "deferred" | "pensioner" | "exited" | "deceased" | "cancelled";
 
 export const MEMBER_STATUS_LABELS: Record<MemberStatus, string> = {
   active: "Active",
@@ -790,6 +790,7 @@ export const MEMBER_STATUS_LABELS: Record<MemberStatus, string> = {
   pensioner: "Pensioner",
   exited: "Exited",
   deceased: "Deceased",
+  cancelled: "Cancelled (added in error)",
 };
 
 export interface MemberSummary {
@@ -1117,7 +1118,50 @@ export interface PortalMemberDetail extends PortalMember {
   requests: PortalRequest[];
   can_change_salary: boolean;
   can_give_notice: boolean;
+  person: PortalMemberPerson;
+  can_correct: boolean;
+  // Added in error: the officer can cancel the member while nothing has been posted for them.
+  can_cancel: boolean;
+  cannot_cancel_reason: string | null;
 }
+
+// The member's details as the employer gave them; the bank account number comes masked.
+export interface PortalMemberPerson {
+  salutation: string | null;
+  first_name: string;
+  other_names: string | null;
+  last_name: string;
+  maiden_name: string | null;
+  gender: string;
+  date_of_birth: string;
+  nationality: string | null;
+  nationality_label: string | null;
+  id_type: string | null;
+  id_type_label: string | null;
+  id_number: string | null;
+  employee_no: string | null;
+  civil_status_current: string | null;
+  date_joined_employer: string | null;
+  mobile: string | null;
+  telephone: string | null;
+  email: string | null;
+  physical_address: string | null;
+  postal_address: string | null;
+  bank_id: string | null;
+  bank_label: string | null;
+  bank_branch_id: string | null;
+  bank_branch_label: string | null;
+  bank_account_name: string | null;
+  bank_account_number_masked: string | null;
+  next_of_kin_name: string | null;
+  next_of_kin_relationship: string | null;
+  next_of_kin_relationship_label: string | null;
+  next_of_kin_phone: string | null;
+}
+
+// What the officer can correct (applied at once). bank_account_number left out keeps the one on record.
+export type MemberCorrectionInput = Omit<PortalMemberPerson, "nationality_label" | "id_type_label" | "bank_label" | "bank_branch_label"
+  | "bank_account_number_masked" | "next_of_kin_relationship_label"> & { bank_account_number?: string | null };
 
 export interface NewMemberInput {
   first_name: string;

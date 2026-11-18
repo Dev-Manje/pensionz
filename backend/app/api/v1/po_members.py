@@ -14,7 +14,7 @@ from app.models.fund import Fund
 from app.models.identity import User, UserRole
 from app.schemas.member import SalaryIn
 from app.schemas.portal import (
-    ExitNoticeIn, NewMemberIn, PortalCategoryOut, PortalMemberDetailOut, PortalMemberOut, PortalNewMemberOut, PortalRequestOut,
+    ExitNoticeIn, MemberCancelIn, MemberCorrectionIn, NewMemberIn, PortalCategoryOut, PortalMemberDetailOut, PortalMemberOut, PortalNewMemberOut, PortalRequestOut,
 )
 from app.services import portal, portal_members, receipts
 from app.services.io import member_forms, member_import
@@ -50,6 +50,20 @@ def new_member(scheme_id: uuid.UUID, payload: NewMemberIn, db: Session = Depends
     data = payload.model_dump(exclude={"basic_salary"})
     member = portal_members.new_member(db, user, scheme, data, payload.basic_salary)
     return {"id": member.id, "account_code": member.account_code, "full_name": member.full_name}
+
+
+@router.put("/members/{member_id}", response_model=PortalMemberDetailOut)
+def correct(member_id: uuid.UUID, payload: MemberCorrectionIn, db: Session = Depends(get_db), user: User = Depends(officer_only)) -> dict:
+    """Corrects the member's details at once (no checker — UAT 2026-11-18); recorded in the audit trail."""
+    member = portal_members.correct(db, user, portal_members.require_member(db, user, member_id), payload)
+    return portal_members.member_detail(db, member, receipts.today())
+
+
+@router.post("/members/{member_id}/cancel", response_model=PortalMemberDetailOut)
+def cancel(member_id: uuid.UUID, payload: MemberCancelIn, db: Session = Depends(get_db), user: User = Depends(officer_only)) -> dict:
+    """Added in error: cancels the member at once, only while nothing has been posted for them (409 otherwise)."""
+    member = portal_members.cancel(db, user, portal_members.require_member(db, user, member_id), payload.note)
+    return portal_members.member_detail(db, member, receipts.today())
 
 
 @router.post("/members/{member_id}/salary", response_model=PortalRequestOut, status_code=status.HTTP_202_ACCEPTED)

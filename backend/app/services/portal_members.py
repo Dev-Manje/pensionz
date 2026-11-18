@@ -1,10 +1,12 @@
 """Members from the principal officer portal (FR-PRT-001, FR-PRT-005).
 
-The officer sees HR-level facts only — who is on the scheme, employee number,
-category, status, dates and salary — never balances, beneficiaries, ID or bank
-numbers. New members (one at a time or by upload) are added at once, without a
-checker (decided 2026-11-08, UAT): the same checks apply, a possible duplicate is
-refused, and the audit trail records the officer. Salary changes and exit notices
+The officer sees the member's details as the employer gave them (name, ID, contact,
+bank with the account number masked, next of kin), status, dates and salary — never
+balances or beneficiaries. New members (one at a time or by upload) are added at once,
+without a checker (decided 2026-11-08, UAT): the same checks apply, a possible duplicate
+is refused, and the audit trail records the officer. Corrections to those details apply
+at once too, and a member added in error can be cancelled at once while nothing has been
+posted for them (decided 2026-11-18, UAT); both are in the audit trail. Salary changes and exit notices
 are requests a member checker approves (`member_records.propose_salary`,
 `members.propose_status`). Each request is tagged with the employer (`_scheme_id`) and shown
 back to the officers as "Requests" with its outcome.
@@ -21,14 +23,20 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.approval import ApprovalRequest
+from app.models.approval import ApprovalRequest, ApprovalStatus
+from app.models.bonus import BonusRunLine
+from app.models.contribution import ContributionScheduleLine
+from app.models.ledger import LedgerLine, MemberTransaction
 from app.models.category import BenefitCategory, CategoryStatus
 from app.models.fund import Fund
 from app.models.identity import User
-from app.models.member import Member, MemberImport, MemberSalary, MemberStatus
+from app.models.member import Member, MemberImport, MemberSalary, MemberStatus, MemberStatusChange
 from app.models.scheme import Scheme
-from app.schemas.member import MemberCreateIn, SalaryIn, StatusChangeIn
-from app.services import member_records, members, portal
+from pydantic import ValidationError
+
+from app.schemas.member import MemberCreateIn, MemberDetailsIn, SalaryIn, StatusChangeIn
+from app.schemas.portal import MemberCorrectionIn
+from app.services import audit, member_records, members, notifications, portal
 from app.services.io import member_import
 
 KIND_LABELS = {members.KIND_NEW: "New member", members.KIND_STATUS: "Exit notice", member_records.KIND_SALARY: "Salary change",
@@ -107,12 +115,115 @@ def member_detail(db: Session, member: Member, as_at: date) -> dict:
         ApprovalRequest.entity_type == "member", ApprovalRequest.entity_id == str(member.id),
         ApprovalRequest.payload["_scheme_id"].astext == str(scheme.id),
     ).order_by(ApprovalRequest.created_at.desc()).limit(20)).scalars()]
+    open_ = member.status != MemberStatus.cancelled
+    why_not = cancel_problem(db, member)
     return {**base, "scheme_id": scheme.id, "scheme_name": scheme.name,
             "salaries": [{"effective_from": s.effective_from, "basic_salary": s.basic_salary, "pensionable_salary": s.pensionable_salary}
                          for s in salaries],
             "requests": requests,
-            "can_change_salary": member.status in member_records.SALARIED,
-            "can_give_notice": member.status in (MemberStatus.active, MemberStatus.inactive)}
+            "can_change_salary": open_ and member.status in member_records.SALARIED,
+            "can_give_notice": member.status in (MemberStatus.active, MemberStatus.inactive),
+            "person": person(db, member), "can_correct": member.status in CORRECTABLE,
+            "can_cancel": open_ and why_not is None, "cannot_cancel_reason": why_not if open_ else None}
+
+
+def person(db: Session, m: Member) -> dict:
+    names = members.labels(db, members.values_of(m))
+    return {
+        **{f: getattr(m, f) for f in ("salutation", "first_name", "other_names", "last_name", "maiden_name", "gender", "date_of_birth",
+                                      "nationality", "id_type", "id_number", "employee_no", "civil_status_current", "date_joined_employer",
+                                      "mobile", "telephone", "email", "physical_address", "postal_address", "bank_id", "bank_branch_id",
+                                      "bank_account_name", "next_of_kin_name", "next_of_kin_relationship", "next_of_kin_phone")},
+        "nationality_label": names["nationality"], "id_type_label": names["id_type"], "bank_label": names["bank_id"],
+        "bank_branch_label": names["bank_branch_id"], "bank_account_number_masked": members.mask(m.bank_account_number),
+        "next_of_kin_relationship_label": names["next_of_kin_relationship"],
+    }
+
+
+# ---- corrections and cancelling (applied at once — UAT 2026-11-18)
+
+CORRECTABLE = frozenset({MemberStatus.active, MemberStatus.inactive, MemberStatus.deferred, MemberStatus.pensioner})
+
+
+def _pending_member_request(db: Session, member: Member) -> bool:
+    return db.execute(select(ApprovalRequest.id).where(
+        ApprovalRequest.entity_type == "member", ApprovalRequest.entity_id == str(member.id),
+        ApprovalRequest.status == ApprovalStatus.pending).limit(1)).first() is not None
+
+
+def correct(db: Session, user: User, member: Member, data: MemberCorrectionIn) -> Member:
+    """Applies the officer's correction at once. Same checks as a staff correction; a change that makes the
+    member look like someone already on record is refused; bank changes notify the member as usual."""
+    if member.status not in CORRECTABLE:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"The member is {members.STATUS_LABELS[member.status].lower()}, so the details can't be changed here — contact us")
+    if _pending_member_request(db, member):
+        raise HTTPException(status.HTTP_409_CONFLICT, "A change to this member is being checked — wait for it to be decided, then correct the details")
+    fund = db.get(Fund, member.fund_id)
+    before = members.values_of(member)
+    given = data.model_dump()
+    if given["bank_account_number"] is None and given["bank_id"] == member.bank_id:
+        given["bank_account_number"] = member.bank_account_number  # left out: keep the number on record
+    try:
+        details = MemberDetailsIn(**{**{f: getattr(member, f) for f in members.DETAIL_FIELDS}, **given})
+    except ValidationError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "; ".join(err["msg"].replace("Value error, ", "") for err in e.errors()))
+    d = details.model_dump()
+    changed = [k for k in members.DETAIL_FIELDS if audit._jsonable(d.get(k)) != before.get(k)]
+    if not changed:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing has changed")
+    members._check_details(db, fund, d, member)
+    if {"id_number", "first_name", "last_name", "date_of_birth"} & set(changed):
+        dups = members.find_duplicates(db, id_number=d["id_number"], first_name=d["first_name"], last_name=d["last_name"],
+                                       date_of_birth=d["date_of_birth"], exclude_id=member.id)
+        if dups:
+            raise HTTPException(status.HTTP_409_CONFLICT, "With these details the member looks like someone already on record: "
+                                + "; ".join(members._duplicate_lines(dups)) + ". Contact us if this is right.")
+    old_email = member.email
+    for field in changed:
+        setattr(member, field, d[field])
+    member.id_number_key = members.id_key(member.id_number)
+    db.flush()
+    after = members.values_of(member)
+    audit.record(db, user.id, "member", member.id, "updated", before={k: before.get(k) for k in changed},
+                 after={**{k: after.get(k) for k in changed}, "by": PORTAL_TAG}, fund_id=member.fund_id)
+    if any(before.get(f) != after.get(f) for f in members.BANK_FIELDS):
+        notifications.notify_member_bank_changed(db, member, [member.email, old_email])
+    db.commit()
+    db.refresh(member)
+    return member
+
+
+def cancel_problem(db: Session, member: Member) -> str | None:
+    """Why the member can't be cancelled as added in error (None: they can). Only while nothing has been
+    posted or scheduled for them: after that the record is part of the books and 'Has left' applies."""
+    if member.status != MemberStatus.active:
+        return f"The member is {members.STATUS_LABELS[member.status].lower()}"
+    for model, what in ((ContributionScheduleLine, "is on a contribution schedule"), (MemberTransaction, "has transactions"),
+                        (LedgerLine, "has entries in the books"), (BonusRunLine, "has had a bonus calculated")):
+        if db.execute(select(model.id).where(model.member_id == member.id).limit(1)).first():
+            return f"The member {what}, so the record must stay. If they have left, use “Has left”; otherwise contact us"
+    if _pending_member_request(db, member):
+        return "A change to this member is being checked — wait for it to be decided"
+    return None
+
+
+def cancel(db: Session, user: User, member: Member, note: str | None) -> Member:
+    member = db.execute(select(Member).where(Member.id == member.id).with_for_update()).scalar_one()
+    problem = cancel_problem(db, member)
+    if problem:
+        raise HTTPException(status.HTTP_409_CONFLICT, problem)
+    when = date.today()
+    reason = "Added in error — cancelled by the employer" + (f": {note.strip()}" if note and note.strip() else "")
+    db.add(MemberStatusChange(member_id=member.id, from_status=member.status, to_status=MemberStatus.cancelled, effective_date=when,
+                              reason=reason[:1000], requested_by_user_id=user.id, approved_by_user_id=user.id))
+    before = member.status
+    member.status, member.status_effective = MemberStatus.cancelled, when
+    db.flush()
+    audit.record(db, user.id, "member", member.id, "cancelled", before={"status": before.value},
+                 after={"status": MemberStatus.cancelled.value, "reason": reason, "by": PORTAL_TAG}, fund_id=member.fund_id)
+    db.commit()
+    db.refresh(member)
+    return member
 
 
 def categories(db: Session, scheme: Scheme) -> list[dict]:

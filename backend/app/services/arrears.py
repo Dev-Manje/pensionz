@@ -68,7 +68,7 @@ def in_service(member: Member, month: date) -> bool:
         return False
     if member.date_of_death and member.date_of_death < month:
         return False
-    return member.status != MemberStatus.inactive
+    return member.status not in (MemberStatus.inactive, MemberStatus.cancelled)
 
 
 def interest(db: Session, amount: Decimal, due: date, as_at: date) -> Decimal | None:
@@ -123,7 +123,7 @@ class SchemeArrears:
 
 
 def scheme_arrears(db: Session, scheme: Scheme, as_at: date) -> SchemeArrears:
-    members = list(db.execute(select(Member).where(Member.scheme_id == scheme.id)).scalars())
+    members = list(db.execute(select(Member).where(Member.scheme_id == scheme.id, Member.status != MemberStatus.cancelled)).scalars())
     out = SchemeArrears(scheme)
     if not members:
         return out

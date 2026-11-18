@@ -19,6 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from fastapi import HTTPException, status
 from openpyxl import Workbook, load_workbook
+from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -34,7 +35,7 @@ from app.models.member import ImportStatus, MemberImport, MemberSalary
 from app.models.reference import Bank, BankBranch, Country, ReferenceItem, ReferenceList
 from app.models.scheme import Scheme
 from app.schemas.member import MemberCreateIn
-from app.services import approvals, audit, members
+from app.services import approvals, audit, config_resolver, members
 
 KIND = "member_import"
 MAX_BYTES = 5 * 1024 * 1024
@@ -62,8 +63,8 @@ COLUMNS: tuple[Column, ...] = (
     Column("last_name", "Last name", True),
     Column("maiden_name", "Maiden name"),
     Column("gender", "Gender", True, "Female or Male", 10),
-    Column("date_of_birth", "Date of birth", True, "A date cell, or YYYY-MM-DD / DD/MM/YYYY", 14),
-    Column("nationality", "Nationality", help="Country code (MW) or name", width=12),
+    Column("date_of_birth", "Date of birth", True, "Date, dd/mm/yyyy (e.g. 03/04/1992)", 14),
+    Column("nationality", "Nationality", help="Choose the country from the drop-down (a country code such as MW also works)", width=16),
     Column("id_type", "ID type", help="See the Guide sheet", width=14),
     Column("id_number", "ID number"),
     Column("civil_status", "Civil status", help="Single, Married, Divorced or Widowed", width=12),
@@ -73,10 +74,10 @@ COLUMNS: tuple[Column, ...] = (
     Column("physical_address", "Physical address", width=28),
     Column("postal_address", "Postal address", width=28),
     Column("category_code", "Category code", True, "A benefit category code of this employer (see the Guide sheet)", 14),
-    Column("date_joined_fund", "Joined the fund", True, "Date", 14),
-    Column("date_joined_employer", "Joined the employer", help="Date", width=14),
+    Column("date_joined_fund", "Joined the fund", True, "Date, dd/mm/yyyy", 14),
+    Column("date_joined_employer", "Joined the employer", help="Date, dd/mm/yyyy", width=14),
     Column("basic_salary", "Monthly basic salary", help="MWK; recorded as the first salary from the join date", width=16),
-    Column("bank_name", "Bank", help="Bank name as on the Guide sheet", width=22),
+    Column("bank_name", "Bank", help="Choose the bank from the drop-down", width=22),
     Column("bank_branch", "Bank branch"),
     Column("bank_account_name", "Bank account name", width=22),
     Column("bank_account_number", "Bank account number"),
@@ -86,6 +87,7 @@ COLUMNS: tuple[Column, ...] = (
     Column("upid", "UPID"),
 )
 BY_LABEL = {c.label.lower(): c for c in COLUMNS}
+DATE_COLUMNS = ("date_of_birth", "date_joined_fund", "date_joined_employer")
 
 
 def _bad(message: str) -> HTTPException:
@@ -109,10 +111,12 @@ def _lists(db: Session, scheme: Scheme) -> dict[str, list[tuple[str, str]]]:
     categories = db.execute(select(BenefitCategory).where(BenefitCategory.scheme_id == scheme.id, BenefitCategory.status == CategoryStatus.active)
                             .order_by(BenefitCategory.code)).scalars()
     banks = db.execute(select(Bank).where(Bank.active.is_(True)).order_by(Bank.name)).scalars()
+    countries = db.execute(select(Country).where(Country.active.is_(True)).order_by(Country.name)).scalars()
     return {
         "Category code": [(c.code, c.name) for c in categories],
         "Gender": [("Female", ""), ("Male", "")],
         "Title": ref(ReferenceList.salutation),
+        "Nationality": [(c.name, c.code) for c in countries],
         "ID type": ref(ReferenceList.id_type),
         "Civil status": [("Single", ""), ("Married", ""), ("Divorced", ""), ("Widowed", "")],
         "Next of kin relationship": ref(ReferenceList.relationship),
@@ -120,7 +124,55 @@ def _lists(db: Session, scheme: Scheme) -> dict[str, list[tuple[str, str]]]:
     }
 
 
+@dataclass(frozen=True)
+class _CategoryFacts:
+    code: str
+    name: str
+    starts: date
+    min_age: int | None
+    max_age: int | None
+
+
+def _category_facts(db: Session, scheme: Scheme) -> list[_CategoryFacts]:
+    """What the upload will check for each open category: when members can join from, and entry ages."""
+    out = []
+    for c in db.execute(select(BenefitCategory).where(BenefitCategory.scheme_id == scheme.id, BenefitCategory.status == CategoryStatus.active)
+                        .order_by(BenefitCategory.code)).scalars():
+        starts = config_resolver.first_category_terms_date(db, c.id)
+        if starts is None:
+            continue
+        terms = config_resolver.category_terms(db, c.id, max(date.today(), starts))
+        out.append(_CategoryFacts(c.code, c.name, starts, terms.min_entry_age, terms.max_entry_age))
+    return out
+
+
+def _ages(f: _CategoryFacts) -> str:
+    if f.min_age is not None and f.max_age is not None:
+        return f"{f.min_age} to {f.max_age}"
+    if f.min_age is not None:
+        return f"{f.min_age} or over"
+    return f"up to {f.max_age}" if f.max_age is not None else "any"
+
+
+def _join_note(scheme: Scheme, facts: list[_CategoryFacts]) -> str:
+    if not facts:
+        return "The date the person became a member of the fund. The date they started work goes in Joined the employer."
+    starts = {f.starts for f in facts}
+    when = (f"on or after {min(starts):%d/%m/%Y}, when {scheme.code}'s scheme starts" if len(starts) == 1
+            else "on or after the start of the member's category (see the Guide sheet)")
+    return f"The date the person became a member of the fund: {when}. The date they started work goes in Joined the employer."
+
+
 def template(db: Session, fund: Fund, scheme: Scheme) -> bytes:
+    """The upload workbook. It carries this employer's own facts (when members can join, entry ages,
+    allowed values) on the sheet itself, as notes, prompts and checks, so nobody has to guess (UAT-015)."""
+    facts = _category_facts(db, scheme)
+    join_note = _join_note(scheme, facts)
+    helps = {**{c.key: c.help for c in COLUMNS}, "date_joined_fund": join_note}
+    if facts:
+        helps["category_code"] = "This employer's categories: " + "; ".join(f"{f.code} ({f.name})" for f in facts)
+        helps["date_of_birth"] += ". Entry ages on the join date: " + "; ".join(f"{f.code} {_ages(f)}" for f in facts)
+
     wb = Workbook()
     ws = wb.active
     ws.title = "Members"
@@ -129,6 +181,8 @@ def template(db: Session, fund: Fund, scheme: Scheme) -> bytes:
         cell = ws.cell(row=1, column=i, value=col.label + (" *" if col.required else ""))
         cell.font, cell.fill = Font(bold=True), req_fill if col.required else head_fill
         cell.alignment = Alignment(wrap_text=True, vertical="top")
+        if helps[col.key]:  # a note on the heading: hover to read what goes in the column
+            cell.comment = Comment(helps[col.key], "Pensionz", width=260, height=110)
         ws.column_dimensions[get_column_letter(i)].width = col.width
     ws.freeze_panes = "A2"
     lists = _lists(db, scheme)
@@ -136,15 +190,32 @@ def template(db: Session, fund: Fund, scheme: Scheme) -> bytes:
     guide = wb.create_sheet("Guide")
     guide["A1"] = f"Member upload for {scheme.code} — {scheme.name} ({fund.code})"
     guide["A1"].font = Font(bold=True, size=13)
-    guide["A2"] = "Fill one row per member on the Members sheet. Columns marked * are required. Don't rename or reorder the headings."
+    guide["A2"] = ("Fill one row per member on the Members sheet. Columns marked * are required. Don't rename or reorder the headings. "
+                   "Hover over a heading to read what goes in it.")
     guide.append([])
+    if facts:
+        box = PatternFill("solid", fgColor="FFF4CE")
+        guide.append([f"About {scheme.code}"])
+        guide.cell(row=guide.max_row, column=1).font = Font(bold=True)
+        guide.append(["Category", "Members can join the fund from", "Entry age on the join date"])
+        for c in guide[guide.max_row]:
+            c.font = Font(bold=True)
+        for f in facts:
+            guide.append([f"{f.code} — {f.name}", f"{f.starts:%d/%m/%Y}", _ages(f)])
+        guide.append([join_note])
+        for r in range(guide.max_row - len(facts) - 2, guide.max_row + 1):
+            for c in guide[r][:3]:
+                c.fill = box
+        guide.append([])
     guide.append(["Column", "Required", "What to enter"])
-    for c in guide[4]:
+    for c in guide[guide.max_row]:
         c.font = Font(bold=True)
     for col in COLUMNS:
-        guide.append([col.label, "Yes" if col.required else "", col.help])
+        guide.append([col.label, "Yes" if col.required else "", helps[col.key]])
     row = guide.max_row + 2
     for name, values in lists.items():
+        if name == "Nationality":  # ~250 countries: the drop-down is enough
+            continue
         guide.cell(row=row, column=1, value=f"{name} — allowed values").font = Font(bold=True)
         row += 1
         for code, label in values:
@@ -154,17 +225,42 @@ def template(db: Session, fund: Fund, scheme: Scheme) -> bytes:
         row += 1
     guide.column_dimensions["A"].width, guide.column_dimensions["B"].width, guide.column_dimensions["C"].width = 30, 40, 70
 
-    # Drop-downs on the Members sheet for the short fixed lists.
+    # Drop-downs on the Members sheet for every fixed list. The values sit on a hidden "Lists"
+    # sheet: an inline list is limited to 255 characters, too short for countries or banks.
+    source = wb.create_sheet("Lists")
+    source.sheet_state = "hidden"
+    list_col = 0
     for name, values in lists.items():
-        if name == "Bank" or not values:
+        if not values:
             continue
-        options = ",".join(code for code, _ in values)
-        if len(options) > 250:
-            continue
-        idx = next(i for i, c in enumerate(COLUMNS, start=1) if c.label == name)
-        letter = get_column_letter(idx)
-        dv = DataValidation(type="list", formula1=f'"{options}"', allow_blank=True, showErrorMessage=True,
-                            errorTitle=name, error=f"Choose a value from the list (see the Guide sheet).")
+        list_col += 1
+        src = get_column_letter(list_col)
+        source.cell(row=1, column=list_col, value=name)
+        for r, (code, _) in enumerate(values, start=2):
+            source.cell(row=r, column=list_col, value=code)
+        letter = get_column_letter(next(i for i, c in enumerate(COLUMNS, start=1) if c.label == name))
+        dv = DataValidation(type="list", formula1=f"Lists!${src}$2:${src}${len(values) + 1}", allow_blank=True, showErrorMessage=True,
+                            errorTitle=name, error="Choose a value from the list.")
+        ws.add_data_validation(dv)
+        dv.add(f"{letter}2:{letter}{MAX_ROWS + 1}")
+
+    # Date columns are real date cells: Excel turns what is typed into a date (or refuses it) before
+    # the upload, so the file doesn't depend on how the PC's region writes dates.
+    earliest_join = min((f.starts for f in facts), default=None)
+    for col in DATE_COLUMNS:
+        letter = get_column_letter(next(i for i, c in enumerate(COLUMNS, start=1) if c.key == col))
+        for r in range(2, MAX_ROWS + 2):
+            ws[f"{letter}{r}"].number_format = "DD/MM/YYYY"
+        low, title, prompt = date(1900, 1, 1), "Date", "Type the date as dd/mm/yyyy, e.g. 03/04/1992"
+        error = prompt
+        if col == "date_joined_fund" and earliest_join:
+            # Excel refuses a fund join date before the scheme starts, as it is typed (the upload checks each category too).
+            low, title = earliest_join, "Joined the fund"
+            prompt = f"On or after {earliest_join:%d/%m/%Y}, when {scheme.code}'s scheme starts. The date they started work goes in Joined the employer."
+            error = f"Members can join {scheme.code}'s scheme from {earliest_join:%d/%m/%Y}. Put the date they started work in Joined the employer."
+        dv = DataValidation(type="date", operator="between", formula1=f"DATE({low.year},{low.month},{low.day})", formula2="DATE(2100,12,31)",
+                            allow_blank=True, showErrorMessage=True, showInputMessage=True, promptTitle=title, prompt=prompt[:255],
+                            errorTitle="Not accepted" if col == "date_joined_fund" and earliest_join else "Not a date", error=error[:225])
         ws.add_data_validation(dv)
         dv.add(f"{letter}2:{letter}{MAX_ROWS + 1}")
     out = io.BytesIO()
@@ -201,7 +297,7 @@ def _read_rows(filename: str, content: bytes) -> list[tuple[int, dict]]:
     rows = []
     for n, raw in enumerate(table[1:], start=2):
         values = {k: v for k, v in zip(keys, raw) if k}
-        if all(v is None or str(v).strip() == "" for v in values.values()):
+        if all(_text(v) is None for v in values.values()):
             continue
         rows.append((n, values))
     if not rows:
@@ -217,23 +313,40 @@ def _text(v) -> str | None:
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     s = str(v).strip()
-    return s or None
+    # A lone dash ("-", "–", "—") is how spreadsheets often show "nothing": treat it as empty (UAT-011).
+    return None if not s or not s.strip("-–— ") else s
 
 
-def _date(v) -> date | None:
-    if v is None or v == "":
-        return None
+EXCEL_EPOCH = date(1899, 12, 30)  # Excel's day 0 (with its 1900 leap-year quirk folded in)
+DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d-%b-%Y", "%d %b %Y", "%d %B %Y", "%d-%B-%Y",
+                "%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M")
+
+
+def _date(v, label: str = "Date") -> date | None:
+    """A date from an Excel date cell, an Excel day number (a date column formatted as Number), or
+    text in any common day-first form (dd/mm/yyyy, d/m/yyyy, yyyy-mm-dd, 03-Apr-1992, 3 April 1992)."""
     if isinstance(v, datetime):
         return v.date()
     if isinstance(v, date):
         return v
-    s = str(v).strip()
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"):
+    s = _text(v)
+    if s is None:
+        return None
+    number = s.replace(",", "")
+    if number.replace(".", "", 1).isdigit():
+        serial = float(number)
+        if 1 <= serial < 80000:  # 31/12/1899 … 2119
+            return date.fromordinal(EXCEL_EPOCH.toordinal() + int(serial))
+    for fmt in DATE_FORMATS:
         try:
             return datetime.strptime(s, fmt).date()
         except ValueError:
             pass
-    raise ValueError(f"“{s}” isn't a date (use YYYY-MM-DD or DD/MM/YYYY)")
+    try:  # ISO with a time, e.g. 1989-09-14T00:00:00 (older errors files wrote dates this way)
+        return datetime.fromisoformat(s).date()
+    except ValueError:
+        pass
+    raise ValueError(f"{label}: “{s}” isn't a date (use dd/mm/yyyy, e.g. 03/04/1992)")
 
 
 class _Lookups:
@@ -284,7 +397,7 @@ def _convert(raw: dict, look: _Lookups) -> tuple[dict, dict, list[str]]:
     if civil and v["civil_status_current"] is None:
         errors.append(f"Civil status “{civil}” — use Single, Married, Divorced or Widowed")
     for key in ("date_of_birth", "date_joined_fund", "date_joined_employer"):
-        v[key] = attempt(key, lambda k=key: _date(raw.get(k)))
+        v[key] = attempt(key, lambda k=key: _date(raw.get(k), next(c.label for c in COLUMNS if c.key == k)))
     v["salutation"] = attempt("salutation", lambda: _pick(look.salutation, raw.get("salutation"), "Title"))
     v["id_type"] = attempt("id_type", lambda: _pick(look.id_type, raw.get("id_type"), "ID type"))
     v["nationality"] = attempt("nationality", lambda: _pick(look.country, raw.get("nationality"), "Nationality"))
@@ -421,7 +534,13 @@ def errors_workbook(batch: MemberImport) -> bytes:
         if not row["errors"]:
             continue
         for i, col in enumerate(COLUMNS, start=1):
-            ws.cell(row=r, column=i, value=row["raw"].get(col.key))
+            value = row["raw"].get(col.key)
+            cell = ws.cell(row=r, column=i, value=value)
+            if col.key in DATE_COLUMNS and value:
+                try:  # back to a real date cell, so the fixed file re-uploads cleanly (UAT-013)
+                    cell.value, cell.number_format = _date(value), "DD/MM/YYYY"
+                except ValueError:
+                    pass  # leave what was typed, so the person can see and fix it
         ws.cell(row=r, column=err_col, value=f"Row {row['row']}: " + "; ".join(row["errors"])).alignment = Alignment(wrap_text=True)
         r += 1
     out = io.BytesIO()

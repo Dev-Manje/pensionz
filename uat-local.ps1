@@ -54,7 +54,8 @@ function Get-UatDatabaseUrl { return (Get-DevDatabaseUrl) -replace '/[^/]+$', "/
 function Set-UatEnv([string]$ip) {
     $env:DATABASE_URL = Get-UatDatabaseUrl
     $env:MINIO_PUBLIC_ENDPOINT = "http://$($ip):9002"
-    $env:BACKEND_CORS_ORIGINS = "http://$($ip):$WebPort,http://localhost:$WebPort"
+    # localhost and 127.0.0.1 are the same PC but different origins to a browser: accept both.
+    $env:BACKEND_CORS_ORIGINS = "http://$($ip):$WebPort,http://localhost:$WebPort,http://127.0.0.1:$WebPort"
     $env:APP_BASE_URL = "http://$($ip):$WebPort"
     $env:VITE_API_BASE_URL = "http://$($ip):8002/api/v1"
 }

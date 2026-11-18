@@ -1,0 +1,24 @@
+Email,Password,Name,Role,Area,Code by email at sign-in,Use it to test
+admin@pensionz.dev,Pensionz2026,Ada Admin,Administrator,Staff,No,"Users and roles, fund access, approving high-risk KYC, seeing everything"
+admin2@pensionz.dev,Pensionz2026,Ben Admin,Administrator,Staff,No,Second administrator who approves user-access changes made by Ada
+config.maker@pensionz.dev,Pensionz2026,Chikondi Setup,Scheme setup,Staff,No,"Funds, employers, categories and rates, fees, investment options, Setup lists, regulatory figures, inviting principal officers"
+config.checker@pensionz.dev,Pensionz2026,Dalitso Setup-Checker,Scheme setup checker,Staff,No,Approving setup changes
+members@pensionz.dev,Pensionz2026,Esther Members,Member administration,Staff,No,"New members, corrections, status changes, beneficiaries, salaries, moves, bulk upload"
+members.checker@pensionz.dev,Pensionz2026,Felix Members-Checker,Member checker,Staff,No,Approving member changes including requests from the employer portal
+contributions@pensionz.dev,Pensionz2026,Grace Contributions,Contributions officer,Staff,No,"Receipts, payment notices, schedules, allocation, reversals, arrears"
+contributions.checker@pensionz.dev,Pensionz2026,Hastings Contributions-Checker,Contributions checker,Staff,No,"Approving receipts, allocations and reversals"
+compliance@pensionz.dev,Pensionz2026,Owen Compliance,Compliance,Staff,No,"KYC review queue: documents, risk, return / approve / reject"
+rm@pensionz.dev,Pensionz2026,Pemphero Relationships,Relationship manager,Staff,No,Capturing KYC applications for clients
+auditor@pensionz.dev,Pensionz2026,Queen Auditor,Auditor (read-only),Staff,No,"Looking at everything, changing nothing, including the Audit screen"
+finance@pensionz.dev,Pensionz2026,Linda Finance,Finance,Staff,No,"Processing months, ledger, bonus declarations and runs"
+finance.checker@pensionz.dev,Pensionz2026,Mphatso Finance-Checker,Finance checker,Staff,No,"Approving bonus declarations, runs and reversals"
+benefits@pensionz.dev,Pensionz2026,Ida Benefits,Benefits officer,Staff,No,Not in this UAT round (Phase 8)
+benefits.checker@pensionz.dev,Pensionz2026,James Benefits-Checker,Benefits checker,Staff,No,Not in this UAT round (Phase 8)
+benefits.l2@pensionz.dev,Pensionz2026,Kondwani Benefits-L2,Benefits approver (level 2),Staff,No,Not in this UAT round (Phase 8)
+payroll@pensionz.dev,Pensionz2026,Ndaona Payroll,Pensioner payroll,Staff,No,Not in this UAT round (Phase 9)
+po@pensionz.dev,Pensionz2026,Steve Principal-Officer,Principal officer (CTE01 in UMB01; LSC01 in LSS01),Employer portal /po,Yes (Mailpit),"Dashboard, schedules, payment notices, members, requests, statements, organisation KYC, switching employer"
+po2@pensionz.dev,Pensionz2026,Vitumbiko Principal-Officer,Principal officer (NBL01 in UMB01),Employer portal /po,Yes (Mailpit),Employer in arrears with a part payment waiting for confirmation
+tamanda.banda@uat.pensionz.dev,(set by the tester in main journey 1.3),Tamanda Banda,Principal officer (Kapiri employer),Employer portal /po,Yes (Mailpit),Main journey scenario 1 from step 1.7. Forgot the password? Use Forgot password on the sign-in page; the link arrives in Mailpit
+member@pensionz.dev,Pensionz2026,Tiwonge Member,Member,Member portal /member,Yes (Mailpit),Not linked to a membership: My pension shows a message saying so
+individual@pensionz.dev,Pensionz2026,Upile Individual,Individual (personal pension),Member portal /member,Yes (Mailpit),Not linked to a membership (test S10-11)
+trustee@pensionz.dev,Pensionz2026,Ruth Trustee,Trustee,Trustee portal,No,Not in this UAT round (later phase)

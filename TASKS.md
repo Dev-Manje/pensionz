@@ -705,3 +705,11 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
   (Docker Desktop had to be started first); pytest 331, vitest 43, tsc clean. UAT-006/008/009/010 marked "Fixed (live
   13/11/2026) — awaiting re-test" in `docs/uat/defects.md` (the tracker's Defects sheet still to update). Error watch
   running. User continues at **main journey test 1.7**; stop after 1.7, then the remittance redesign.
+- 2026-11-18 — **UAT session 3.** Main journey **1.7 passed** (6 members uploaded for KAPIR01 after fixes). Built live and
+  logged UAT-011–018: blank/dash rows skipped, template drop-downs from a hidden Lists sheet (nationality, bank), real
+  date cells + lenient date reading, clearer join-date message, the template shows the employer's join-from date and
+  entry ages, officers view/correct members and cancel one added in error (new status `cancelled`, no checker —
+  decided with the user), stale employer page redirects, proof of payment on the notice form. UAT now runs on
+  localhost (`-Address localhost`; 127.0.0.1 accepted) because the PC switches VPN. pytest 355, vitest 43, tsc clean.
+  1.8 was run on the old two-step flow by mistake (provisional). **Next: the remittance redesign** (task above), then
+  rewrite 1.8–1.11 and S07 and rebuild the UAT guide and tracker; the user resumes at the new 1.8.

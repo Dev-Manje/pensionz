@@ -49,6 +49,7 @@ const STATUS_HELP: Record<MemberStatus, string> = {
   pensioner: "Retired and drawing a pension from the fund.",
   exited: "Benefit paid out or transferred. This is final.",
   deceased: "The member has died. This is final; the death claim follows.",
+  cancelled: "Added in error and cancelled by the employer before anything was posted. Kept for the audit trail only.",
 };
 
 const KYC_TONE: Record<KycStanding["state"], "success" | "warning" | "error" | "default"> = {

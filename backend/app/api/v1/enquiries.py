@@ -150,7 +150,7 @@ def member_document(member_id: uuid.UUID, kind: DocKind, start: date | None = No
 
 def _bulk_members(db: Session, user: User, fund_id: uuid.UUID, scheme_id: uuid.UUID | None) -> list[Member]:
     fund = fund_access.require_fund_access(db, user, fund_id)
-    query = select(Member).where(Member.fund_id == fund.id, Member.status.notin_((MemberStatus.exited, MemberStatus.deceased)))
+    query = select(Member).where(Member.fund_id == fund.id, Member.status.notin_((MemberStatus.exited, MemberStatus.deceased, MemberStatus.cancelled)))
     if scheme_id:
         query = query.where(Member.scheme_id == scheme_id)
     rows = list(db.execute(query.order_by(Member.account_code)).scalars())

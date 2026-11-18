@@ -100,7 +100,7 @@ def _match(db: Session, member_number: str, id_number: str, born: date) -> Membe
     number = member_number.strip().upper()
     rows = db.execute(select(Member).where(
         or_(func.upper(Member.account_code) == number, func.upper(Member.old_member_no) == number),
-        Member.id_number_key == key, Member.date_of_birth == born, Member.status != MemberStatus.deceased,
+        Member.id_number_key == key, Member.date_of_birth == born, Member.status.notin_((MemberStatus.deceased, MemberStatus.cancelled)),
     )).scalars().all()
     return rows[0] if len(rows) == 1 else None
 

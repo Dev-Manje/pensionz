@@ -36,7 +36,7 @@ from app.models.bonus import BonusDeclaration, BonusKind, BonusRun, BonusRunLine
 from app.models.fund import Fund, FundType
 from app.models.identity import User, UserRole
 from app.models.ledger import Component, MemberTransaction
-from app.models.member import Member
+from app.models.member import Member, MemberStatus
 from app.models.mixins import utcnow
 from app.models.reference import TransactionEffect
 from app.services import approvals, audit, ledger, periods
@@ -204,7 +204,7 @@ def calculate(db: Session, declaration: BonusDeclaration, member: Member, to_dat
 
 
 def _members(db: Session, run: BonusRun) -> list[Member]:
-    query = select(Member).where(Member.fund_id == run.fund_id)
+    query = select(Member).where(Member.fund_id == run.fund_id, Member.status != MemberStatus.cancelled)
     if run.member_ids is not None:
         query = query.where(Member.id.in_([uuid.UUID(m) for m in run.member_ids]))
     return list(db.execute(query.order_by(Member.account_code)).scalars())
