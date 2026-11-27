@@ -18,6 +18,8 @@ import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { TaskList } from "../../components/TaskList";
+import { ChartCard, MonthlyBars } from "../../components/charts";
+import { useBalanceHistory } from "../../queries/dashboards";
 import { useAuth } from "../../auth/AuthContext";
 import { BRAND } from "../../brand";
 import { DetailField, DetailSection } from "../../components/DetailSection";
@@ -75,6 +77,21 @@ function Account({ title, lines, total }: { title: string; lines: { label: strin
   );
 }
 
+// Month-end savings since the first credit (at least the last 6 months): contributions and bonus stacked.
+function Growth({ id }: { id: string }) {
+  const history = useBalanceHistory(id);
+  const rows = history.data ?? [];
+  const first = rows.findIndex((r) => Number(r.balance) !== 0);
+  if (history.isLoading || history.error || first < 0) return null;
+  const shown = rows.slice(Math.max(0, Math.min(first, rows.length - 6)));
+  return (
+    <ChartCard title="How your savings have grown" subtitle="Your balance at the end of each month">
+      <MonthlyBars label="Savings at each month end: contributions and bonus" data={shown} height={200}
+        series={[{ key: "contributions", label: "Contributions", tone: "primary" }, { key: "bonus", label: "Bonus (earnings)", tone: "info" }]} />
+    </ChartCard>
+  );
+}
+
 function Overview({ m }: { m: MyMember }) {
   return (
     <Stack spacing={2}>
@@ -88,6 +105,7 @@ function Overview({ m }: { m: MyMember }) {
           (earnings) is credited when the trustees declare it.
         </Typography>
       </Paper>
+      <Growth id={m.member_id} />
       <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
         <Account title="Employee account" lines={m.employee_lines} total={m.employee_total} />
         <Account title="Employer account" lines={m.employer_lines} total={m.employer_total} />

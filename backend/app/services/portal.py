@@ -101,9 +101,9 @@ def current_remittance(db: Session, scheme: Scheme, as_at: date) -> dict:
     }
 
 
-def arrears_summary(db: Session, scheme: Scheme, as_at: date) -> dict:
+def arrears_summary(db: Session, scheme: Scheme, as_at: date, result: "arrears.SchemeArrears | None" = None) -> dict:
     """Totals only — what the employer owes, without member-level detail."""
-    result = arrears.scheme_arrears(db, scheme, as_at)
+    result = result or arrears.scheme_arrears(db, scheme, as_at)
     overdue = [m for m in result.months if m.days_overdue > 0 and m.arrears > 0]
     return {
         "total": sum((m.arrears for m in overdue), ZERO), "interest": result.total_interest, "overdue_months": len(overdue),
@@ -163,13 +163,16 @@ def recent_activity(db: Session, scheme_ids: list[uuid.UUID], as_at: date) -> li
 def dashboard(db: Session, user: User, as_at: date) -> dict:
     pairs = officer_schemes(db, user)
     counts = member_counts(db, [s.id for s, _ in pairs])
+    from app.services import dashboards
+
+    rows = []
+    for s, f in pairs:
+        result = arrears.scheme_arrears(db, s, as_at)
+        rows.append({**scheme_row(s, f, counts.get(s.id, 0)), "current": current_remittance(db, s, as_at),
+                     "arrears": arrears_summary(db, s, as_at, result), "history": dashboards.scheme_history(result, as_at)})
     return {
         "as_at": as_at,
-        "schemes": [
-            {**scheme_row(s, f, counts.get(s.id, 0)),
-             "current": current_remittance(db, s, as_at), "arrears": arrears_summary(db, s, as_at)}
-            for s, f in pairs
-        ],
+        "schemes": rows,
         "activity": recent_activity(db, [s.id for s, _ in pairs], as_at),
     }
 

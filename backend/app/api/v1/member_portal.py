@@ -99,6 +99,16 @@ def my_member(member_id: uuid.UUID, db: Session = Depends(get_db), user: User = 
     return s
 
 
+@router.get("/my/members/{member_id}/balance-history")
+def my_balance_history(member_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(member_only)) -> list[dict]:
+    """Month-end balance for the last 24 months: contributions and bonus."""
+    from app.services import dashboards
+
+    m = _member(db, user, member_id)
+    return [{"month": r["month"].isoformat(), "contributions": _money(r["contributions"]), "bonus": _money(r["bonus"]),
+             "balance": _money(r["balance"])} for r in dashboards.member_history(db, m, date.today())]
+
+
 @router.get("/my/members/{member_id}/transactions")
 def my_transactions(member_id: uuid.UUID, page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200),
                     db: Session = Depends(get_db), user: User = Depends(member_only)) -> dict:

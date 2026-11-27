@@ -52,9 +52,18 @@ class ArrearsSummaryOut(BaseModel):
     oldest_days_overdue: int | None
 
 
+class HistoryMonthOut(BaseModel):
+    month: date
+    expected: Decimal
+    paid: Decimal
+    members: int
+
+
 class DashboardSchemeOut(PortalSchemeOut):
     current: CurrentRemittanceOut
     arrears: ArrearsSummaryOut
+    # The last 12 contribution months: expected vs paid and members in service.
+    history: list[HistoryMonthOut] = []
 
 
 class ActivityOut(BaseModel):

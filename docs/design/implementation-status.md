@@ -645,3 +645,10 @@ account masked.
 
 **Notifications to members**: `member.joined` on approval of a new member, `member.bank_changed` (old and new email),
 `member.statement_ready`.
+
+**Dashboards** (2026-11-27, `services/dashboards.py`, `api/v1/dashboards.py`): `GET /dashboards/management` and
+`/dashboards/contributions` (any staff role, optional `fund_id`; a fund the user can't see → 404) are read-only summaries built
+from the member sub-ledger, GL 2100, the arrears calculation (`arrears.scheme_arrears`, last 12 contribution months ending last
+month) and the receipt/schedule/allocation queues. The officer dashboard adds `history` per employer; the member portal adds
+`/my/members/{id}/balance-history` (24 month-ends; a contribution counts in its contribution month, anything else in its
+posting period). Charts: `frontend/src/components/charts.tsx` (no chart library).

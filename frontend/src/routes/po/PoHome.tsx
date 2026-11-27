@@ -8,6 +8,7 @@ import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { TaskList } from "../../components/TaskList";
+import { MonthlyBars } from "../../components/charts";
 import { useAuth } from "../../auth/AuthContext";
 import { BRAND } from "../../brand";
 import { LoadingState } from "../../components/LoadingState";
@@ -160,6 +161,15 @@ function SchemeCard({ scheme }: { scheme: DashboardScheme }) {
         <Remittance scheme={scheme} />
         <Arrears scheme={scheme} />
       </Stack>
+      {scheme.history.some((h) => Number(h.expected) > 0 || Number(h.paid) > 0) && (
+        <Box sx={{ mt: 2 }}>
+          <Typography variant="overline" component="h4" color="text.secondary">
+            Contributions credited, last 12 months
+          </Typography>
+          <MonthlyBars label={`${scheme.name}: contributions credited and expected by month`} data={scheme.history} height={180}
+            series={[{ key: "paid", label: "Credited to members", tone: "primary" }]} target={{ key: "expected", label: "Expected" }} />
+        </Box>
+      )}
     </Paper>
   );
 }

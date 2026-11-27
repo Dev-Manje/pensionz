@@ -378,6 +378,8 @@ export interface ArrearsSummary {
 export interface DashboardScheme extends PortalScheme {
   current: CurrentRemittance;
   arrears: ArrearsSummary;
+  // The last 12 contribution months: expected vs paid and members in service.
+  history: { month: string; expected: string; paid: string; members: number }[];
 }
 
 export interface PortalActivity {

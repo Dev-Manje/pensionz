@@ -547,6 +547,19 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
         code, one acknowledgement; staff see it on the receipt; (5) officer 3-step screen; (6) UAT guide 1.8–1.14 and S07
         rewritten, guide and trackers rebuilt. Verified: pytest 365 + 77 rerun (13 new: test_schedule_charges,
         test_submissions), vitest 43, tsc clean, UAT DB migrated (b7e3c1d94a52), screens checked live as po2@ at 1440/390.
+- [x] **Dashboards for the sales proposal (2026-11-27, user)** — done 2026-11-27, see `services/dashboards.py`,
+      `api/v1/dashboards.py`, `components/charts.tsx` (SVG kit on theme tokens, hover tooltips, screen-reader table):
+      management overview on the staff home (assets under administration = member sub-ledger, active/deferred/pensioner
+      members, contributions this year, bonus, arrears, money in 2100, 12 months allocated vs expected, collection rate,
+      arrears by age and by employer, work waiting, by fund; fund filter, fund-scoped); contributions **Overview** tab
+      (queues to confirm / check / allocate / identify, this month by employer and stage, money confirmed by month); officer
+      home: 12-month credited vs expected per employer; member home: savings growth (contributions + bonus by contribution
+      month, `/my/members/{id}/balance-history`). pytest 7 new (`test_dashboards.py`), tsc clean, vitest 43; screenshots at
+      1440/390 on a separate `pensionz_demo` database (UAT sample, member@ linked to UMB01000001), no JS errors; copies in
+      `docs/proposal/screenshots/`.
+- [ ] Dashboard / arrears speed: the arrears calculation queries salary and terms per member per month (~4 s for the UAT
+      sample on this PC), which the management and contributions dashboards repeat for every employer. Batch-load salaries
+      and category terms per scheme before going live with real volumes.
 - [ ] Arrears for employer charges: arrears count contributions only; unpaid GLA / brokerage / admin aren't tracked as
       arrears or interest yet (found 2026-11-18).
 - [ ] UAT session(s) run with the user; every scenario marked pass / fail / not tested.
