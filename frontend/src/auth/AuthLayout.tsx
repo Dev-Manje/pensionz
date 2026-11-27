@@ -20,10 +20,14 @@ export function AuthLayout({ children, onSubmit }: { children: ReactNode; onSubm
     >
       <Paper component={onSubmit ? "form" : "div"} onSubmit={onSubmit} sx={{ p: { xs: 3, sm: 4 }, maxWidth: 420, width: "100%" }}>
         <Stack spacing={2.5}>
-          <Typography variant="h5" sx={{ fontWeight: 700, color: "primary.main" }}>
-            {BRAND.name}
-          </Typography>
+          <Box component="img" src={BRAND.logo} alt={BRAND.name} sx={{ height: 40, alignSelf: "flex-start", display: "block" }} />
           {children}
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center", pt: 1, color: "text.secondary" }}>
+            <Typography variant="caption" sx={{ letterSpacing: "0.08em" }}>
+              BY
+            </Typography>
+            <Box component="img" src={BRAND.vendorLogo} alt={BRAND.vendor} sx={{ height: 10, display: "block", opacity: 0.75 }} />
+          </Stack>
         </Stack>
       </Paper>
     </Box>

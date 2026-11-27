@@ -250,14 +250,9 @@ export function RoleRouter() {
               </IconButton>
             )}
             {/* Links home: customers have no sidebar, so this is their way back from Notifications / Change password. */}
-            <Typography
-              variant="h6"
-              component={Link}
-              to={homePath ?? "/"}
-              sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
-            >
-              {BRAND.name}
-            </Typography>
+            <Box component={Link} to={homePath ?? "/"} aria-label={`${BRAND.name} home`} sx={{ display: "flex", alignItems: "center" }}>
+              <Box component="img" src={BRAND.logo} alt={BRAND.name} sx={{ height: { xs: 24, sm: 28 }, display: "block" }} />
+            </Box>
           </Stack>
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             {/* Who's signed in is secondary on a phone (icon only); the bell and Sign out must fit. */}
@@ -290,9 +285,7 @@ export function RoleRouter() {
               sx={{ [`& .MuiDrawer-paper`]: { width: Math.min(SIDEBAR_WIDTH + 56, 320), boxSizing: "border-box" } }}
             >
               <Toolbar>
-                <Typography variant="h6" sx={{ fontWeight: 700, color: "primary.main" }}>
-                  {BRAND.name}
-                </Typography>
+                <Box component="img" src={BRAND.logo} alt={BRAND.name} sx={{ height: 26, display: "block" }} />
               </Toolbar>
               <NavList id="app-navigation" sections={sidebarSections} activePath={activePath} collapsed={false} onNavigate={() => setDrawerOpen(false)} />
             </Drawer>

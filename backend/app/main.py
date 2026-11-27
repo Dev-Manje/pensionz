@@ -26,7 +26,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Pensionz API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title=f"{settings.brand_name} API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

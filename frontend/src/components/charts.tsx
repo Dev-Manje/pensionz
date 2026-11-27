@@ -121,7 +121,8 @@ export function MonthlyBars({ data, series, target, height = 220, label }: {
   const barW = Math.max(Math.min(slot * 0.6, 36), 4);
   const y = (v: number) => topPad + plotH - (v / max) * plotH;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
-  const everyOther = slot < 34;
+  // Label every Nth month so labels never touch (about 40px each), counting back from the latest month.
+  const step = Math.max(1, Math.ceil(40 / slot));
   const fill = (t: Series["tone"]) => theme.palette[t].main;
 
   return (
@@ -186,7 +187,7 @@ export function MonthlyBars({ data, series, target, height = 220, label }: {
                     {tgt !== null && tgt > 0 && (
                       <line x1={cx - barW / 2 - 4} x2={cx + barW / 2 + 4} y1={y(tgt)} y2={y(tgt)} stroke={theme.palette.text.primary} strokeWidth={2} />
                     )}
-                    {(!everyOther || i % 2 === data.length % 2 || i === data.length - 1) && (
+                    {(data.length - 1 - i) % step === 0 && (
                       <text x={cx} y={height - 6} textAnchor="middle" fontSize={11} fill={theme.palette.text.secondary}>
                         {shortMonth(d.month, i === 0 || d.month.slice(5, 7) === "01")}
                       </text>

@@ -40,8 +40,8 @@ class Settings(BaseSettings):
     arrears_escalation_days: int = 60
 
     # Product branding for emails and messages (mirror of frontend/src/brand.ts).
-    brand_name: str = "Pensionz"
-    brand_color: str = "#0b5c6b"
+    brand_name: str = "Pension+"
+    brand_color: str = "#262a6e"
     brand_administrator: str = "your pension administrator"
 
     backend_cors_origins: str = "http://localhost:5178"

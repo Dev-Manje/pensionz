@@ -23,6 +23,8 @@ from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from app.core.config import settings
+
 MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 5000
 SHEET = "Schedule"
@@ -95,7 +97,7 @@ def template(title: str, month: date, rows: list[dict], rates: dict[str, str] | 
         cell.font, cell.fill = Font(bold=True), req_fill if col.required else head_fill
         cell.alignment = Alignment(wrap_text=True, vertical="top", horizontal="center")
         cell.border = Border(bottom=thin)
-        cell.comment = Comment(col.help, "Pensionz", width=260, height=90)
+        cell.comment = Comment(col.help, settings.brand_name, width=260, height=90)
         ws.column_dimensions[get_column_letter(i)].width = col.width
 
     r = HEADER_ROW
