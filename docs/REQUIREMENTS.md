@@ -213,7 +213,7 @@ IDs are stable; tasks in `TASKS.md` reference them.
 | FR-BEN-001 | Claim types: normal, early, late and ill-health retirement; death in service; withdrawal (resignation, dismissal, retrenchment); unemployment access *(confirm 3-month rule)*; pre-retirement partial access *(confirm 50% within 5 years)*; transfer out; minors' trust payouts. | M |
 | FR-BEN-002 | Claim intake by staff, employer (exit notification) or member portal; document checklist per claim type; KYC must be current. | M |
 | FR-BEN-003 | **Benefit quote**: balances by component, vesting of employer portion, interim bonus, lump-sum / residual split under the regulatory maximum, tax, fees; stored with all inputs; quote expiry. | M |
-| FR-BEN-004 | Member/beneficiary election: lump sum + annuity (insurer named) or programmed withdrawal; small-balance full commutation *(confirm threshold)*. | M |
+| FR-BEN-004 | Member/beneficiary election: lump sum + annuity (insurer named) and/or programmed withdrawal — the residual may be **split between an annuity and programmed withdrawal** (FR-ANN-002); small-balance full commutation *(confirm threshold)*. | M |
 | FR-BEN-005 | Approval workflow with amount-based levels (officer → checker → level-2 approver). | M |
 | FR-BEN-006 | **Death claims**: trustee decision workflow allocating among dependants/nominees (nominations advisory); minors' shares transferred to the **minors' trust fund** as individual trust accounts. | M |
 | FR-BEN-007 | Non-vested employer money to the reserve/forfeiture account. | M |
@@ -230,8 +230,8 @@ IDs are stable; tasks in `TASKS.md` reference them.
 | FR-PAY-003 | Payment methods: cheque, EFT/RTGS (bank file export), mobile money *(confirm providers)*. | M |
 | FR-PAY-004 | Payments only to verified payee bank details; bank-detail changes are maker-checker with notification and configurable cooling-off. | M |
 | FR-PAY-005 | Payment batches with second approval and idempotent bank instructions; returned payments reversed and re-queued. | M |
-| FR-PAY-006 | **Pensioner payroll** (programmed withdrawal, DB pensions, minors' trust instalments): monthly run, PAYE, payslips, approval, bank file. | S |
-| FR-PAY-007 | Life certificates / proof of existence: annual, reminders, auto-suspension when overdue. | S |
+| FR-PAY-006 | **Pensioner payroll** (programmed withdrawal, DB pensions, minors' trust instalments): monthly run, PAYE, payslips, approval, bank file. *Detailed in FR-ANN-006 (2026-11-27).* | M |
+| FR-PAY-007 | Life certificates / proof of existence: annual, reminders, auto-suspension when overdue. *Detailed in FR-ANN-008.* | M |
 
 ### 4.8 ACC — Fund accounting
 
@@ -297,6 +297,25 @@ IDs are stable; tasks in `TASKS.md` reference them.
 | FR-SEC-003 | Full audit trail: who, what, when, before/after, IP; views of sensitive documents logged. Administrators and auditors read it on the Audit screen. | M |
 | FR-SEC-004 | Login with password policy (at least 12 characters, capital and small letters, a number, no common words or the person's name; decided 2026-11-07), lockout, password reset; **MFA** for staff and for portal actions affecting money *(confirm OTP channel)*. | M |
 | FR-SEC-005 | Sensitive data (IDs, bank details, medical evidence) masked in lists, exports and messages. | M |
+
+### 4.14 ANN — Annuities, programmed withdrawal & pensioner payroll
+
+Added 2026-11-27 (user). Applies at retirement (and to beneficiaries taking an income on death). The residual after the
+lump sum can buy an annuity from an insurer, stay in the fund as a programmed withdrawal paid through the pensioner
+payroll, or be **split between the two**.
+
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-ANN-001 | **Annuity providers** (insurers): name, registration, contact, verified bank details for the purchase price; maker-checker. | M |
+| FR-ANN-002 | **Split election**: after the lump sum (≤ regulatory maximum), the residual is split between **annuity purchase** and **programmed withdrawal** by % or amount; the parts must add up to the residual; either part may be zero. Stored on the claim with the quote it was based on; changes before approval are audited. | M |
+| FR-ANN-003 | **Annuity quotes**: capture one or more insurer quotes for the annuity part — type (level, escalating %, joint-life %, guaranteed period), purchase price, monthly income, quote date and expiry, quote document; the member chooses one. | M |
+| FR-ANN-004 | **Annuity purchase**: approved with the claim; purchase price paid to the insurer through a payment batch (FR-PAY); ledger posting from member liability to benefits payable to the insurer; the member keeps an annuity record (insurer, policy number, start date, monthly income, type); the annuitised part of the account closes. | M |
+| FR-ANN-005 | **Programmed withdrawal account**: the programmed-withdrawal part stays invested in the fund as a pensioner account; the pensioner chooses a monthly (or quarterly/annual) income within the yearly **minimum and maximum drawdown limits** (effective-dated parameters); income reviewed each year on the anniversary; balance on death to beneficiaries (death claim). | M |
+| FR-ANN-006 | **Pensioner payroll** monthly run: preview (pensioners, gross, PAYE, net, exceptions) → approve → post (Dr pensioner account / Cr benefits payable / PAYE payable) → payment batch and bank file; payslips; suspend, resume and stop (death, overdue life certificate, exhausted balance); arrears payments for missed months. | M |
+| FR-ANN-007 | **Pensioner bonus**: declare a bonus per fund for pensioners (period, rate %, interim/final, trustee resolution) through maker-checker; calculate per pensioner as rate × programmed-withdrawal balance, time-weighted like the member bonus (decided 2026-11-27); preview → approve; **paid as a separate line in the chosen payroll month**, taxed through PAYE, shown on the payslip; reversal for a whole run or individual pensioners. | M |
+| FR-ANN-008 | **Life certificates**: yearly proof of existence per pensioner (upload or staff capture), reminders before the due date, automatic payroll suspension when overdue, resume on receipt. | M |
+| FR-ANN-009 | **Pensioners in the member portal**: income, payslips, yearly tax certificate, bonus paid, life certificate upload, request to change drawdown income or bank details (maker-checker); annuitants see their insurer and policy details. | S |
+| FR-ANN-010 | **Reports**: pensioner/annuitant register, monthly payroll schedule and PAYE schedule, pensioner bonus schedule, annuity purchases by insurer, life certificates due/overdue. | M |
 
 ## 5. Non-functional requirements
 
@@ -413,3 +432,11 @@ User/Role/FundAccess · AuditEvent · Notification/Outbox · MigrationBatch.
 14. **Bulk upload template:** fields and format for members (with KYC + account code) — draft to
     be produced in planning for sign-off.
 15. **Branding:** Old Mutual brand guidelines/logo for portals and documents.
+18. **Annuities & pensioner payroll (FR-ANN, added 2026-11-27):** *defaults until answered:*
+    - **Pensioner bonus basis** — *Resolved 2026-11-27 (user): rate × programmed-withdrawal balance, time-weighted
+      like the member bonus (opening × rate × days/365, less drawdowns × rate × days/365), paid in cash in the chosen
+      payroll month rather than credited to the balance.*
+    - **Drawdown limits** — *no default; yearly min/max % of the balance as effective-dated parameters.*
+    - **Minimum for each part of a split** — *none (either part may be any amount, including zero).*
+    - **Payroll frequency and pay day** — *monthly, pay day set per fund.*
+    - **Life certificate cycle** — *yearly on the retirement anniversary, 60-day grace before suspension.*

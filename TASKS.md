@@ -82,6 +82,12 @@ Open — the default in *italics* is what we build to until answered (from REQUI
 - [ ] **Banks, payment file formats, mobile money** — *cheque + generic EFT CSV export.* Phase 9.
 - [ ] **Minors' trust payout rules** — *instalments on approved request; balance at 18.* Phase 8.
 - [ ] **Hosting, staff SSO, OTP channel** — *local accounts + email OTP; SSO later.*
+- [x] **Pensioner bonus basis** — 2026-11-27 (user accepted the default): rate × programmed-withdrawal balance,
+      time-weighted like the member bonus (opening × rate × days/365, less drawdowns × rate × days/365), paid in cash
+      in the chosen payroll month, not credited to the balance.
+- [ ] **Annuities & pensioner payroll** (REQUIREMENTS §10 Q18, added 2026-11-27) — *drawdown limits
+      as parameters (no default); no minimum for either part of a split; monthly payroll; yearly life certificate with
+      60-day grace.* Phase 9A.
 
 
 ---
@@ -551,7 +557,8 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
 
 - [ ] Claim types, intake (staff, PO exit notification, member portal), document checklists. FR-BEN-001, 002
 - [ ] Benefit quote (balances, vesting, interim bonus, lump sum/residual split, tax). FR-BEN-003, 010
-- [ ] Elections (lump sum + annuity / programmed withdrawal, small-balance rule). FR-BEN-004
+- [ ] Elections (lump sum + annuity / programmed withdrawal **or a split of the two**, small-balance rule). FR-BEN-004,
+      FR-ANN-002 — the purchase and payroll themselves are Phase 9A.
 - [ ] Approval levels by amount; Withdrawal (type 3) & reversal (type 4) postings; forfeiture to reserve.
       FR-BEN-005, 007, 008
 - [ ] Death claims: trustee decision workflow, minors' shares to minors' trust accounts. FR-BEN-006
@@ -562,6 +569,31 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
 - [ ] Payment entry with multi-client allocations (legacy), payment voucher PDF. FR-PAY-001, 002
 - [ ] Payee bank-detail verification, change maker-checker, cooling-off. FR-PAY-004
 - [ ] Payment batches, second approval, cheque/EFT export, returns. FR-PAY-003, 005
+
+## Phase 9A — Annuities, programmed withdrawal & pensioner payroll (FR-ANN)
+
+Added 2026-11-27 (user), pulled forward from "Later phases"; needs Phase 8 (claims, elections) and Phase 9 (payment
+batches, bank files). Open points with defaults: REQUIREMENTS §10 Q18.
+
+- [ ] Annuity providers (insurers) register with verified bank details, maker-checker. FR-ANN-001
+- [ ] Split election at retirement: residual after the lump sum split between annuity and programmed withdrawal
+      (% or amount, parts = residual, either may be zero), on the claim and quote. FR-ANN-002, FR-BEN-004
+- [ ] Annuity quotes: one or more insurer quotes (level / escalating / joint-life / guaranteed period, price, monthly
+      income, expiry, document); member picks one. FR-ANN-003
+- [ ] Annuity purchase: approval with the claim → payment to the insurer via a payment batch → ledger posting →
+      annuity record on the member (insurer, policy no., income, start); annuitised part closed. FR-ANN-004
+- [ ] Programmed withdrawal account: pensioner account in the fund, income choice within yearly min/max drawdown
+      limits (effective-dated parameters), anniversary review, balance to beneficiaries on death. FR-ANN-005
+- [ ] Pensioner payroll: monthly run preview → approve → post (pensioner account → benefits payable + PAYE) → payment
+      batch and bank file; payslips PDF; suspend / resume / stop; missed-month arrears. FR-ANN-006, FR-PAY-006
+- [ ] **Pensioner bonus**: declaration per fund (period, rate, interim/final, trustee resolution) with maker-checker →
+      calculation per pensioner → preview → approve → **paid as its own line in the chosen payroll month** (PAYE,
+      on the payslip); reversal whole run / individual. Reuse the Phase 6 bonus engine where it fits. FR-ANN-007
+- [ ] Life certificates: yearly, reminders, automatic suspension when overdue, resume on receipt. FR-ANN-008, FR-PAY-007
+- [ ] Pensioners in the member portal: income, payslips, tax certificate, bonus paid, life certificate upload, drawdown
+      and bank change requests; annuitants see insurer/policy. FR-ANN-009
+- [ ] Reports: pensioner/annuitant register, payroll and PAYE schedules, pensioner bonus schedule, purchases by insurer,
+      life certificates due. FR-ANN-010
 
 ## Phase 10 — Accounting, reconciliation & reports
 
@@ -578,7 +610,8 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
 - [ ] Refresh the UAT environment and data set (claims of each type, payees with verified bank details, a bank statement file).
 - [ ] UAT scripts (`docs/uat/`): claim intake from staff / PO / member portal, documents, benefit quote, elections,
       approval levels by amount, death claim and minors' trust; payments (voucher, bank-detail change with cooling-off,
-      batches, second approval, EFT/cheque export, returns); reconciliation, period close, bank statement matching, trial
+      batches, second approval, EFT/cheque export, returns); annuities (split election, insurer quotes, purchase, programmed
+      withdrawal, pensioner payroll, pensioner bonus paid in payroll, life certificates); reconciliation, period close, bank statement matching, trial
       balance and net assets reports; regression of the Phase 0–7 scripts.
 - [ ] UAT session(s) run with the user; defects logged in `docs/uat/defects.md`.
 - [ ] Fix UAT defects (each verified with `pz-verify` and re-tested).
@@ -593,7 +626,6 @@ included; Phases 6 and 7 are built first (the user tried the portal on 2026-11-0
 ## Later phases (after go-live)
 
 - [ ] Unit-priced portfolios, switches, life-stage. FR-EAR-005, 006
-- [ ] Pensioner payroll & life certificates. FR-PAY-006, 007
 - [ ] Personal pensions + individual portal. FR-CON-009, FR-PRT-003
 - [ ] DB administration. FR-BEN-009, FR-CFG-012
 - [ ] Trustee portal. FR-PRT-004
