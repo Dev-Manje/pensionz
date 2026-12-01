@@ -259,4 +259,4 @@ Pension+ is designed, built and supported by Start.
 | Email | enamanja@start-mw.com · eneahmhone@start-mw.com |
 | Phone | +265 992 098 182 · +265 996 980 183 |
 | Website | [start-mw.com](https://start-mw.com) |
-| Address | Fattima Arcade, Second Floor, Room 8, Haile Selassie Road, Blantyre CBD, Malawi |
+| Address | Fatima Arcade, Second Floor, Room 8, Haile Selassie Road, Blantyre CBD, Malawi |

@@ -485,7 +485,7 @@ const body3 = [
       ["Email", "enamanja@start-mw.com  ·  eneahmhone@start-mw.com"],
       ["Phone", "+265 992 098 182  ·  +265 996 980 183"],
       ["Website", "start-mw.com"],
-      ["Address", "Fattima Arcade, Second Floor, Room 8, Haile Selassie Road, Blantyre CBD, Malawi"],
+      ["Address", "Fatima Arcade, Second Floor, Room 8, Haile Selassie Road, Blantyre CBD, Malawi"],
     ];
     return new Table({ width: { size: CW, type: WidthType.DXA }, columnWidths: [lw, rw], layout: TableLayoutType.FIXED,
       borders: { ...noBorders, insideHorizontal: thin, top: { style: BorderStyle.SINGLE, size: 12, color: GOLD }, bottom: thin },
