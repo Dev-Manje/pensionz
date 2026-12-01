@@ -449,18 +449,6 @@ const body3 = [
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 80 }, children: [img(`${IMG}/implementation-plan.png`, CW_PX, 500)] }),
   P("Each stage closes only after your team signs it off. User acceptance testing follows scripted real-life journeys with a results tracker and a defect log. Migration is rehearsed in trial loads until every member's balance matches your current system."),
 
-  ...sectionTitle("Commercials", "Investment"),
-  lead("Pricing will be agreed with you after a discovery session that sizes your funds, members and migration. The proposal is structured as follows."),
-  dataTable(["Item", "Basis", "Amount"], [
-    ["Implementation", "Fixed fee: configuration, data migration, training, UAT support", "To be quoted"],
-    ["Licence", "Annual, by number of active members and pensioners", "To be quoted"],
-    ["Hosting", "Optional: managed private-cloud hosting, or your own servers", "To be quoted"],
-    ["Support and maintenance", "Annual, including regulatory setting updates and new releases", "To be quoted"],
-    ["Change requests", "Day rate for work outside the agreed scope", "To be quoted"],
-  ], [2500, CW - 4300, 1800]),
-  spacer(240),
-  callout("Internal note: remove before sending", "Open question: licence by member band, a flat fee per fund, or a mix?", "FFF4CC", "B7791F"),
-
   ...sectionTitle("Why Pension+ and next steps", "Next steps"),
   cards([
     ["Built for this market", "Designed around the Pension Act 2023, PAYE on pensions, local banks and the way principal officers remit today."],
