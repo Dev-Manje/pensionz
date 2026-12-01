@@ -480,7 +480,13 @@ const body3 = [
   lead("Pension+ is designed, built and supported by Start."),
   (() => {
     const lw = 2200, rw = CW - lw;
-    const rows = [["Company", "[Start — registered name]"], ["Contact", "[Name, title]"], ["Email", "[email]"], ["Phone", "[phone]"], ["Website", "[website]"], ["Address", "[physical address]"]];
+    const rows = [
+      ["Company", "Start"],
+      ["Email", "enamanja@start-mw.com  ·  eneahmhone@start-mw.com"],
+      ["Phone", "+265 992 098 182  ·  +265 996 980 183"],
+      ["Website", "start-mw.com"],
+      ["Address", "Fattima Arcade, Second Floor, Room 8, Haile Selassie Road, Blantyre CBD, Malawi"],
+    ];
     return new Table({ width: { size: CW, type: WidthType.DXA }, columnWidths: [lw, rw], layout: TableLayoutType.FIXED,
       borders: { ...noBorders, insideHorizontal: thin, top: { style: BorderStyle.SINGLE, size: 12, color: GOLD }, bottom: thin },
       rows: rows.map(([k, v]) => new TableRow({ children: [
