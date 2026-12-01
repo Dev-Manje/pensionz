@@ -252,9 +252,11 @@ const cover = [
   new Paragraph({ spacing: { after: 0, line: 228 }, children: [new TextRun({ text: "One platform for", font: FONT_LIGHT, size: 76, color: WHITE })] }),
   new Paragraph({ spacing: { after: 0, line: 228 }, children: [new TextRun({ text: "every fund you run", font: FONT_LIGHT, size: 76, color: WHITE })] }),
   new Paragraph({ spacing: { before: 360, after: 0, line: 300 }, children: [new TextRun({ text: "Pension administration from employer onboarding to pensioner payroll: contributions, earnings, benefits and annuities in one ledger, with full controls.", size: 26, color: "D9DBEE" })] }),
-  spacer(2300),
+  spacer(1900),
   new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: "Prepared for", size: 20, color: "A9ACD0" })] }),
-  new Paragraph({ spacing: { after: 360 }, children: [new TextRun({ text: "[Client name]", bold: true, size: 28, color: WHITE })] }),
+  new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: "Press Corporation plc", bold: true, size: 28, color: WHITE })] }),
+  new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: "P.O. Box 1227, Blantyre", size: 20, color: "D9DBEE" })] }),
+  new Paragraph({ spacing: { after: 360 }, children: [new TextRun({ text: "Malawi, Central Africa", size: 20, color: "D9DBEE" })] }),
   new Paragraph({ spacing: { after: 40 }, children: [new TextRun({ text: "December 2026", size: 20, color: "A9ACD0" })] }),
 ];
 

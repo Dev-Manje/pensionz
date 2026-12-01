@@ -1,6 +1,6 @@
 # Pension+ — Pension Administration Platform Proposal
 
-Nov 27, 2026 · @Emmanuel Namanja
+Prepared for **Press Corporation plc**, P.O. Box 1227, Blantyre, Malawi, Central Africa · December 2026
 
 ![Pension+ logo](images/pensionplus-logo.png)
 
