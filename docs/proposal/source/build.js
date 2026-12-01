@@ -57,7 +57,7 @@ function sectionTitle(title, kicker, { newPage = true } = {}) {
     new Paragraph({
       pageBreakBefore: newPage,
       spacing: { before: 0, after: 40 },
-      children: [new TextRun({ text: `${n}  ·  ${kicker.toUpperCase()}`, font: FONT, size: 18, bold: true, color: GOLD, characterSpacing: 40 })],
+      children: [wmRun(), new TextRun({ text: `${n}  ·  ${kicker.toUpperCase()}`, font: FONT, size: 18, bold: true, color: GOLD, characterSpacing: 40 })],
     }),
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
@@ -167,9 +167,9 @@ function cards(items, cols = 2, { fill = TINT, titleColor = INDIGO, topBar = GOL
 }
 
 // screenshot with frame + caption
-function shot(file, title, text, maxH = 820) {
+function shot(file, title, text, maxH = 820, { wm = false } = {}) {
   return [
-    new Paragraph({ keepNext: true, spacing: { before: 120, after: 60 }, children: [new TextRun({ text: title, bold: true, size: 24, color: INDIGO })] }),
+    new Paragraph({ keepNext: true, spacing: { before: 120, after: 60 }, children: [...(wm ? [wmRun()] : []), new TextRun({ text: title, bold: true, size: 24, color: INDIGO })] }),
     new Paragraph({ keepNext: true, spacing: { after: 140, line: 276 }, children: runs(text, { size: 20, color: MUTED }) }),
     new Paragraph({
       alignment: AlignmentType.CENTER, spacing: { after: 280 },
@@ -180,9 +180,9 @@ function shot(file, title, text, maxH = 820) {
 }
 
 // numbered feature module (used inside two-column section)
-function moduleBlock(n, title, items) {
+function moduleBlock(n, title, items, { wm = false } = {}) {
   return [
-    new Paragraph({ keepNext: true, keepLines: true, spacing: { before: 200, after: 0 }, children: [new TextRun({ text: String(n).padStart(2, "0"), font: FONT_LIGHT, size: 44, color: GOLD })] }),
+    new Paragraph({ keepNext: true, keepLines: true, spacing: { before: 200, after: 0 }, children: [...(wm ? [wmRun()] : []), new TextRun({ text: String(n).padStart(2, "0"), font: FONT_LIGHT, size: 44, color: GOLD })] }),
     new Paragraph({ keepNext: true, spacing: { before: 0, after: 100 }, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: LINE, space: 4 } }, children: [new TextRun({ text: title, bold: true, size: 24, color: INDIGO })] }),
     ...items.map((t) => new Paragraph({ numbering: { reference: "dots", level: 0 }, children: runs(t, { size: 19 }), spacing: { after: 70, line: 264 } })),
   ];
@@ -202,6 +202,22 @@ function steps(items) {
 }
 
 // ---------- header / footer ----------
+// "CONFIDENTIAL" watermark: transparent PNG floated behind the text, centred on the page (body pages only)
+const WM = 640; // px
+const EMU = 9525;
+// Word draws header content behind the body, so table fills and screenshots would hide a header watermark.
+// Instead it is anchored (in front, ~7% opaque) on the first paragraph of every body page: section titles
+// plus the continuation pages marked { wm: true }. Positioned relative to the page, so it lands centred.
+const wmRun = () => new ImageRun({
+  type: "png", data: fs.readFileSync(path.join(HERE, "watermark.png")),
+  transformation: { width: WM, height: WM },
+  floating: {
+    horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: Math.round((794 - WM) / 2) * EMU },
+    verticalPosition: { relative: VerticalPositionRelativeFrom.PAGE, offset: Math.round((1123 - WM) / 2) * EMU },
+    // in front: table cell fills would hide it behind the text; the PNG is ~7% opaque so text stays readable
+    wrap: { type: TextWrappingType.NONE }, behindDocument: false, allowOverlap: true,
+  },
+});
 const header = new Header({ children: [new Paragraph({
   spacing: { after: 0 },
   border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: LINE, space: 6 } },
@@ -211,7 +227,9 @@ const header = new Header({ children: [new Paragraph({
 const footer = new Footer({ children: [new Paragraph({
   tabStops: [{ type: "right", position: CW }],
   children: [
-    new TextRun({ text: "Pension+ by Start  ·  Confidential", size: 16, color: MUTED }),
+    new TextRun({ text: "Pension+ by  ", size: 16, color: MUTED }),
+    img(`${REPO}/docs/start_logo/Start_logo_3.png`, 58, 12, { altText: { name: "Start", description: "Start logo", title: "Start" } }),
+    new TextRun({ text: "   ·   Confidential", size: 16, color: MUTED }),
     new TextRun({ text: "\t", size: 16 }),
     new TextRun({ children: [PageNumber.CURRENT], size: 18, bold: true, color: INDIGO }),
   ],
@@ -305,9 +323,9 @@ const body1 = [
   ...sectionTitle("What it looks like", "The product"),
   lead("These screens come from the working system with sample data. Every figure comes from the live ledger and contribution records."),
   ...shot(`${IMG}/management-overview.png`, "Management overview", "Assets under administration, members, contributions collected against what employers owe, the collection rate, arrears by age and by employer, and the work waiting, across all funds or for one fund.", 700),
-  ...shot(`${IMG}/contributions-overview.png`, "Contributions team", "This month's remittance for every employer, the queues to work through (payments to confirm, schedules to allocate, money without an employer), and money confirmed each month.", 640),
-  ...shot(`${IMG}/employer-portal.png`, "Employer portal", "The principal officer sees what is due, what was received, arrears, and 12 months of contributions credited against expected.", 640),
-  new Paragraph({ keepNext: true, spacing: { before: 120, after: 60 }, children: [new TextRun({ text: "Member portal", bold: true, size: 24, color: INDIGO })] }),
+  ...shot(`${IMG}/contributions-overview.png`, "Contributions team", "This month's remittance for every employer, the queues to work through (payments to confirm, schedules to allocate, money without an employer), and money confirmed each month.", 640, { wm: true }),
+  ...shot(`${IMG}/employer-portal.png`, "Employer portal", "The principal officer sees what is due, what was received, arrears, and 12 months of contributions credited against expected.", 640, { wm: true }),
+  new Paragraph({ keepNext: true, spacing: { before: 120, after: 60 }, children: [wmRun(), new TextRun({ text: "Member portal", bold: true, size: 24, color: INDIGO })] }),
   new Paragraph({ keepNext: true, spacing: { after: 140, line: 276 }, children: runs("Members see their savings, how they have grown, and their employee and employer accounts, on a desktop or a phone.", { size: 20, color: MUTED }) }),
   (() => {
     const wl = Math.round(CW * 0.7), wr = CW - wl - 200;
@@ -393,7 +411,7 @@ const modules = [
     "Extract and map funds, members, KYC, beneficiaries and full transaction history from the legacy database. Legacy codes and numbers are kept.",
     "Repeatable trial loads, plus a reconciliation report proving every member's balance matches, signed off before go-live."]],
 ];
-const featureCols = modules.flatMap(([t, items], i) => moduleBlock(i + 1, t, items));
+const featureCols = modules.flatMap(([t, items], i) => moduleBlock(i + 1, t, items, { wm: i === 5 })); // 06 opens page 2 of the features
 
 const body3 = [
   ...sectionTitle("Controls, security and compliance", "Built-in control", { newPage: false }),
